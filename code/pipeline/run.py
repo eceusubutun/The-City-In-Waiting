@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import AUTO_DIR, slug, log, save_json, load_json, now
 
 STEPS = ["p1_detect", "p2_layers", "p2b_heat", "p3_classify", "p4_json", "p4d_landcover", "p4c_core", "p4b_groups", "p6_web"]
-# p5_design.py (rule-based function scores) is kept for later but not run: no invented scores (Ece, 26 Nov)
+# archive/pipeline/p5_design.py (rule-based function scores) is kept but not run: no invented scores (Ece, 26 Nov)
 
 
 def main():

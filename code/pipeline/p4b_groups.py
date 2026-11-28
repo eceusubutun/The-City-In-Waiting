@@ -1,4 +1,4 @@
-# p4b_groups.py - site clusters from the core JSONs (v0.2, 27 Nov 2026; v0.1 kept as p4b_groups_v1.py)
+# p4b_groups.py - site clusters from the core JSONs (v0.2, 27 Nov 2026; v0.1 kept in archive/pipeline/p4b_groups_v1.py)
 # Input: p4c_core\core_features.csv = the fields marked cluster = yes in core_template.json, for every site.
 # Only sites >= 1,000 m2 with land cover are clustered (the website's default filter); smaller ones get no group.
 # 1. fields missing for many sites or constant are left out (so clusters do not form around missing data)
