@@ -1,7 +1,11 @@
 # The-City-In-Waiting
+## Pipeline: finding and grouping vacant sites
+
+The city-wide pipeline (AI detection, evidence layers, core JSON, UMAP + HDBSCAN clusters, website) is in `code/pipeline/`; see [`code/README.md`](code/README.md).
+
 ## Scripts: reading a vacant site
 
-The system reads a site in three parts. Each part fills its own fields of the same case JSON. All scripts are in `data/scripts/`.
+The system reads a site in three parts. Each part fills its own fields of the same case JSON. All scripts are in `code/`.
 
 | Folder | Reads | Data sources | Runs in |
 |---|---|---|---|
