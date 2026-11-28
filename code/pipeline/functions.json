@@ -1,0 +1,39 @@
+{
+  "_note": "First, rule-based catalogue (26 Nov 2026). Distances in metres, areas in m2. 'near' = services that make the function work better the closer they are; 'avoid_same_within_m' = the same service already this close lowers the fit to 0. All numbers are placeholders to check (e.g. the Catalan pharmacy distance rule).",
+  "functions": [
+    {"id": "pharmacy", "name": "Pharmacy", "outcome": "redevelopment",
+     "area": [80, 2000], "near": ["metro", "bus_stop", "health", "school"],
+     "avoid_same": {"kind": "pharmacy", "within_m": 250}, "needs_building": false},
+    {"id": "community_garden", "name": "Community garden", "outcome": "temporary use",
+     "area": [300, 10000], "near": ["school", "community", "bus_stop"],
+     "avoid_same": null, "needs_building": false, "max_building_share": 0.2},
+    {"id": "pocket_park", "name": "Pocket park", "outcome": "ecological management",
+     "area": [200, 5000], "near": ["school", "playground", "bus_stop"],
+     "avoid_same": {"kind": "park", "within_m": 250}, "needs_building": false, "max_building_share": 0.3},
+    {"id": "playground", "name": "Playground", "outcome": "temporary use",
+     "area": [300, 3000], "near": ["school", "community"],
+     "avoid_same": {"kind": "playground", "within_m": 300}, "needs_building": false, "max_building_share": 0.2},
+    {"id": "temporary_market", "name": "Temporary market", "outcome": "temporary use",
+     "area": [1000, 20000], "near": ["metro", "bus_stop", "food_shop"],
+     "avoid_same": {"kind": "market", "within_m": 500}, "needs_building": false},
+    {"id": "sports_court", "name": "Sports court", "outcome": "temporary use",
+     "area": [600, 5000], "near": ["school", "bus_stop"],
+     "avoid_same": null, "needs_building": false, "max_building_share": 0.2},
+    {"id": "urban_wild", "name": "Urban wild / ecological reserve", "outcome": "ecological management",
+     "area": [5000, 1000000], "near": [],
+     "avoid_same": null, "needs_building": false, "max_building_share": 0.1},
+    {"id": "housing", "name": "Housing", "outcome": "redevelopment",
+     "area": [1000, 100000], "near": ["metro", "school", "food_shop", "health"],
+     "avoid_same": null, "needs_building": false},
+    {"id": "workshops", "name": "Workshops / makerspace in existing sheds", "outcome": "adaptive reuse",
+     "area": [500, 50000], "near": ["metro", "bus_stop"],
+     "avoid_same": null, "needs_building": true}
+  ],
+  "strategies": {
+    "preservation": "Keep the site as it is and protect what it holds; light access only.",
+    "temporary use": "Open the site now with low-cost, removable uses while its long-term future is decided.",
+    "ecological management": "Manage the spontaneous vegetation and soil as green infrastructure; minimal hard surface.",
+    "adaptive reuse": "Reuse the structures already on the site for a new programme.",
+    "redevelopment": "Build new, re-using materials and objects found on the site where possible."
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "_about": "Core JSON template v0.1 (27 Nov 2026). One core JSON per detected site (all 1,141 sites of the Barcelona run, area >= 1,000 m2). Built from the first part of the 1.1 / 1.2 case template (case + site + objects + before). 'before' is renamed current_conditions. Clusters are made from the core JSONs; each cluster then gets its own extension fields (as in 1.2-transport-infrastructure_template-delta.md).",
+  "_columns": {
+    "auto": "yes = filled by the pipeline for every site; pending = automatable, data not yet in place; no = needs documents, images or Ece (left null, evidence_status not_available)",
+    "cluster": "yes = used as a clustering feature; no = kept in the JSON but not clustered (missing for most sites, same value for many sites, or describes the detection rather than the site)",
+    "source / rule": "where the value comes from and how it is computed; rules marked 'Ece' were decided for Can Batllo (auto_case.py, 16 Nov 2026)"
+  },
+  "_rules": [
+    "Only fields with auto = yes and cluster = yes go into clustering, so clusters do not form around missing data.",
+    "No 1.1 / 1.2 sub-type in the core: the typology is what the clusters are compared with, not an input.",
+    "Every block keeps provenance.tag and provenance.evidence_status (objects-codebook.json)."
+  ],
+
+  "case": {
+    "site_id":           {"auto": "yes", "cluster": "no", "source": "pipeline p2 (piece of an AI detection)", "rule": "D_xxx-n"},
+    "parent_detection":  {"auto": "yes", "cluster": "no", "source": "p1 SegFormer uvl_bcn"},
+    "coordinates":       {"auto": "yes", "cluster": "no", "source": "site polygon", "rule": "WGS84 lat / lon of the representative point"},
+    "admin":             {"auto": "yes", "cluster": "no", "source": "OSM boundaries", "rule": "city, district, barri the centre falls in"},
+    "year_built":        {"auto": "yes", "cluster": "no", "source": "Catastro INSPIRE BU", "rule": "earliest building year on the site; null if no building", "note": "missing for most open plots"},
+    "use_history":       {"auto": "no",  "cluster": "no", "note": "documents; later from historical orthophotos (1940s-2024)"},
+    "form_tag":          {"auto": "no",  "cluster": "no", "note": "interpretive (Ece)"},
+    "cluster":           {"auto": "yes", "cluster": "no", "note": "filled after clustering: id, defining fields, silhouette, stability"},
+    "sources":           {"auto": "yes", "cluster": "no", "rule": "one entry per dataset used, with year"}
+  },
+
+  "site": {
+    "area_m2":             {"auto": "yes", "cluster": "yes", "source": "site polygon", "rule": "log scale in clustering"},
+    "perimeter_m":         {"auto": "yes", "cluster": "no"},
+    "shape_index":         {"auto": "yes", "cluster": "yes", "rule": "0.25 x perimeter / sqrt(area)"},
+    "parcel_shape":        {"auto": "yes", "cluster": "no", "rule": "Ece: linear if long side >= 4 x short side (oriented box); else shape_index <= 1.2 regular, above irregular", "note": "same information as shape_index"},
+    "cadastral_ref":       {"auto": "yes", "cluster": "no", "source": "Catastro INSPIRE CP", "rule": "Ece: parcels with >= 50 % of their area inside the site"},
+    "n_parcels":           {"auto": "yes", "cluster": "yes", "rule": "count of those parcels (fragmentation)"},
+    "mean_slope_deg":      {"auto": "pending", "cluster": "yes (when filled)", "source": "ICGC DTM 2 m, tiles downloaded once by hand", "rule": "slope of DTM averaged to 10 m (Can Batllo decision)"},
+    "slope":               {"auto": "pending", "cluster": "no", "rule": "gentle < 5 % (2.9 deg), else steep"},
+    "geology":             {"auto": "yes", "cluster": "yes", "source": "ICGC geology 1:50,000 WMS", "rule": "Ece: unit at 9 points; soil = first lithology, clay + silt -> silt; permeability from soil", "note": "one-hot soil_type in clustering"},
+    "water_proximity_m":   {"auto": "yes", "cluster": "yes", "source": "OSM coastline, rivers, lakes", "rule": "Ece: canals, fountains, ponds, culverted rieres excluded"},
+    "flood_risk":          {"auto": "yes", "cluster": "no", "source": "SNCZI T100 via IDEE WMS", "rule": "inside / edge (25 m) / outside", "note": "almost all sites 'outside' -> no variation"},
+    "location":            {"auto": "yes", "cluster": "no", "rule": "Ece: distance to centre / R (R = radius of a circle with the city's area): < 0.25 centre, 0.25-0.75 inner_city, > 0.75 periphery", "note": "distance_to_centre_km is clustered instead"},
+    "urban_network":       {"auto": "yes", "cluster": "no", "rule": "Ece: waterfront / transport_hub / isolated / embedded (auto_case.py rules)"},
+    "connectivity": {
+      "nearest_bus_stop_m":       {"auto": "yes", "cluster": "yes", "source": "OSM highway=bus_stop", "rule": "straight line from site edge"},
+      "nearest_rail_metro_m":     {"auto": "yes", "cluster": "yes", "source": "OSM metro stations", "rule": "Ece: metro only, FGC excluded"},
+      "nearest_main_road_m":      {"auto": "yes", "cluster": "yes", "source": "OSM motorway / trunk / primary", "rule": "to road centre line"},
+      "distance_to_centre_km":    {"auto": "yes", "cluster": "yes", "rule": "to Placa de Catalunya"},
+      "nearest_local_services_m": {"auto": "yes", "cluster": "yes", "source": "OSM supermarket", "rule": "nearest outside the site"},
+      "services_400m":            {"auto": "yes", "cluster": "yes", "source": "OSM (p4 context)", "rule": "count within 400 m: school, health, pharmacy, park, community, food shop"}
+    }
+  },
+
+  "objects": {
+    "_rule": "Only objects that come from data, no image detection yet (most sites are open plots). Each object follows objects-codebook.json -> object; provenance source_documented.",
+    "catastro_buildings": {"auto": "yes", "cluster": "partly", "source": "Catastro INSPIRE BU", "fields": ["footprint_m2", "year", "condition (functional / declined / ruin)", "current_use"], "cluster_features": ["building_share_pct", "n_buildings", "share_declined_or_ruin"]},
+    "osm_structures":     {"auto": "yes", "cluster": "partly", "source": "OSM man_made, railway, power, historic", "examples": ["chimney", "silo", "storage_tank", "tower", "crane", "rail", "substation", "ruins"], "cluster_features": ["n_structures"]},
+    "image_objects":      {"auto": "no", "cluster": "no", "note": "later, per cluster: SAM 3 / Grounded-SAM prompted with the cluster's typical_objects on 25 cm orthophoto"}
+  },
+
+  "current_conditions": {
+    "_note": "was 'before' in the case template: the site as it is today",
+    "land_cover_pct":           {"auto": "yes", "cluster": "yes", "source": "SegFormer mat6 (ai_arazi.py) on ICGC 25 cm orthophoto", "fields": ["trees_shrubs", "grass_herbaceous", "bare_earth", "water", "impervious_surface", "buildings"], "provenance": "ai_detected"},
+    "vegetation": {
+      "present":                {"auto": "yes", "cluster": "no"},
+      "ndvi_mean":              {"auto": "yes", "cluster": "yes", "source": "ICGC infrared orthophoto"},
+      "tree_canopy_cover_pct":  {"auto": "yes", "cluster": "no", "note": "= land_cover_pct.trees_shrubs"},
+      "vegetation_height_m":    {"auto": "pending", "cluster": "yes (when filled)", "source": "ICGC nDSM, tiles by hand"}
+    },
+    "succession_stage":         {"auto": "yes", "cluster": "no", "rule": "Ece: vegetated < 10 % unknown; trees >= 50 % of green and height >= 5 m young_woodland; trees 20-50 % shrub; else grassland", "note": "needs vegetation height for young_woodland"},
+    "visual_patch_mix":         {"auto": "yes", "cluster": "yes", "source": "DINOv2 32 m tiles -> 8 patch types (p3)", "rule": "share of each patch type"},
+    "zoning":                   {"auto": "pending", "cluster": "yes (when filled)", "source": "MUC Qualificacio (download to C:\\gis\\inputs\\muc)", "rule": "share of site per MUC code, grouped to key classes"},
+    "surrounding_context":      {"auto": "yes", "cluster": "no", "source": "Urban Atlas 2012, 500 m ring", "rule": "Ece: residential >= 60 % of res + ind/com -> residential; <= 40 % industrial; else mixed"},
+    "neighbour_sensitivity":    {"auto": "yes", "cluster": "no", "rule": "Ece: residential >= 30 % of ring high; ind/com > residential low; else moderate"},
+    "ring_landuse_pct":         {"auto": "yes", "cluster": "yes", "source": "Urban Atlas 2012, 500 m ring", "fields": ["residential", "industrial_commercial", "green", "transport", "other"], "note": "the numbers behind the two classes above"},
+    "nearby_green_spaces":      {"auto": "yes", "cluster": "partly", "source": "OSM leisure=park", "fields": ["names", "nearest_distance_m", "green_share_pct", "buffer_m: 500"], "cluster_features": ["nearest_distance_m", "green_share_pct"]},
+    "surrounding_built_up_pct": {"auto": "yes", "cluster": "yes", "source": "Catastro buildings, 500 m ring"},
+    "nearest_other_vacant_site_m": {"auto": "yes", "cluster": "yes", "source": "the other detected sites", "rule": "edge to edge, sites of the same parent detection excluded"},
+    "surroundings": {
+      "auto": "yes", "cluster": "no",
+      "source": "Open Data BCN padro, barri vs city", "fields": ["population_density", "foreign_born_pct", "higher_education_pct", "elderly_living_alone_pct"],
+      "note": "same value for every site in a barri: clustering on it would group sites by neighbourhood; kept for the design step"
+    },
+    "detection_evidence": {
+      "auto": "yes", "cluster": "no",
+      "fields": ["model_probability", "osm_active_share", "osm_side", "building_share_catastro", "urban_atlas_unused_share", "surface_temperature_c", "surface_temperature_vs_surroundings_c", "validation (hand label, if checked)"],
+      "note": "says how sure we are that the site is vacant, not what kind of site it is"
+    },
+    "not_available_yet": {
+      "auto": "no", "cluster": "no",
+      "fields": ["years_vacant", "cause_of_vacancy", "status", "contamination", "previous_use_risk", "site_layout", "enclosure", "surface_substrate", "infrastructure", "maintenance", "terrain_vague", "human_traces", "heritage_value", "access", "ownership", "reuse_cost", "response_to_vacancy", "planning_status"],
+      "note": "documents, images or Ece; filled for showcase sites. years_vacant later from the detector run on historical orthophotos"
+    }
+  },
+
+  "provenance": {"tag": "per block, objects-codebook.json", "evidence_status": "documented / provisional / not_available", "run": "pipeline run id and date"}
+}
