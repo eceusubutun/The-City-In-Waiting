@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The City in Waiting · prototype</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100,400;100,600;112,800&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* v0.4, 27 Nov 2026 (Ece): no sliders, fixed filter rules, AI detections always shown, Urban Atlas removed,
+   heat shown not filtered, no raw JSON, named patch types, fly-to on click, cluster focus, search, prev / next */
+:root{--ink:#111;--mut:#6b6b6b;--line:#e4e4e4;--red:#e4002b;--bg:#fff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:15px/1.45 Archivo,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 460px;grid-template-rows:62px minmax(0,1fr);height:100%}
+header{grid-column:1/3;display:flex;align-items:center;gap:18px;padding:0 22px;border-bottom:4px solid var(--ink)}
+header h1{font-stretch:112%;font-weight:800;font-size:22px;margin:0;letter-spacing:-.2px}
+header .place{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--mut)}
+#search{margin-left:auto;font:14px Archivo,sans-serif;border:2px solid var(--ink);padding:7px 10px;width:210px}
+#map{height:100%;background:#ddd}
+aside{border-left:4px solid var(--ink);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;border-bottom:2px solid var(--ink)}
+.tabs button{flex:1;font:600 14px Archivo,sans-serif;background:#fff;border:0;border-right:2px solid var(--ink);padding:12px 0;cursor:pointer}
+.tabs button:last-child{border-right:0}
+.tabs button.on{background:var(--ink);color:#fff}
+#panel{overflow-y:auto;padding:18px 20px 40px;flex:1;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.k{font-family:'IBM Plex Mono',monospace;font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:22px 0 8px}
+.count{background:var(--ink);color:#fff;padding:16px 18px}
+.count .n{font-stretch:112%;font-weight:800;font-size:52px;line-height:1}
+.count .n small{font:400 15px Archivo,sans-serif;color:#bdbdbd;margin-left:6px}
+.count .v{font-size:13px;color:#d0d0d0;margin-top:10px}
+.count .v b{color:#fff}
+.tog{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.tog .sw{flex:none;width:38px;height:22px;border:2px solid var(--ink);border-radius:12px;position:relative;transition:background .2s}
+.tog .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--ink);transition:left .2s,background .2s}
+.tog.on .sw{background:var(--ink)}
+.tog.on .sw::after{left:18px;background:#fff}
+.tog .t{font-weight:600}
+.tog .d{font-size:13px;color:var(--mut)}
+.tog .r{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--mut);white-space:nowrap}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font:600 13px Archivo,sans-serif;border:2px solid var(--ink);background:#fff;padding:5px 10px;cursor:pointer}
+.seg button.on{background:var(--ink);color:#fff}
+.hero{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.hero .id{font-stretch:112%;font-weight:800;font-size:34px;line-height:1}
+.hero .a{color:var(--mut)}
+.chip{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--ink);padding:3px 9px;font-size:13px;font-weight:600;margin:8px 6px 0 0;cursor:default}
+.chip i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.chip.warn{border-color:var(--red);color:var(--red)}
+.chip.mut{border-color:#c8c8c8;color:var(--mut)}
+.nav{display:flex;gap:6px;margin-top:12px}
+.nav button{flex:1;font:600 13px Archivo,sans-serif;border:2px solid var(--ink);background:#fff;padding:7px;cursor:pointer}
+.nav button:disabled{opacity:.35;cursor:default}
+.nav button:hover:not(:disabled),.seg button:hover,.ccard:hover{background:#f2f2f2}
+.card{border:2px solid var(--ink);padding:12px 14px;margin-top:12px}
+.card h3{margin:0 0 6px;font-size:15px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row:last-child{border-bottom:0}
+.row b{text-align:right;font-weight:600}
+.ok{color:#1d7d3a}.no{color:var(--red)}
+.bar{display:flex;height:18px;margin:8px 0 6px;border:1px solid var(--ink)}
+.bar div{height:100%;transition:width .4s}
+.keys{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--mut)}
+.keys i{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px}
+.why{font-size:13px;color:var(--mut)}
+.ccard{border:2px solid var(--ink);padding:10px 12px;margin-top:10px;cursor:pointer;transition:background .15s}
+.ccard.on{outline:4px solid var(--ink);outline-offset:-1px}
+.ccard .h{display:flex;align-items:center;gap:8px;font-weight:700}
+.ccard .h i{width:14px;height:14px;border-radius:50%}
+.ccard .h span{margin-left:auto;font:400 13px 'IBM Plex Mono',monospace;color:var(--mut)}
+.list{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.list button{font:12px 'IBM Plex Mono',monospace;border:1px solid var(--ink);background:#fff;padding:2px 6px;cursor:pointer}
+.gap{color:#9a9a9a;font-style:italic;font-weight:400}
+.legend{background:#fff;border:2px solid var(--ink);padding:8px 10px;font-size:12px;line-height:1.65;max-width:280px;max-height:46vh;overflow:auto}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.leaflet-tooltip.tip{border:2px solid var(--ink);border-radius:0;box-shadow:none;font:13px Archivo,sans-serif;padding:5px 8px}
+img.fig{width:100%;border:2px solid var(--ink);margin-top:6px}
+a{color:var(--ink);font-weight:600}
+@media (max-width:900px){#app{grid-template-columns:1fr;grid-template-rows:56px 55vh minmax(0,1fr)}aside{border-left:0;border-top:4px solid var(--ink)}#search{width:130px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>The City in Waiting</h1><span class="place" id="place"></span><input id="search" placeholder="Go to site, e.g. D_001-2" list="ids"><datalist id="ids"></datalist></header>
+  <div id="map"></div>
+  <aside>
+    <div class="tabs"><button data-t="filters" class="on">Filters</button><button data-t="site">Site</button><button data-t="clusters">Clusters</button></div>
+    <div id="panel"></div>
+  </aside>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const D = window.PIPE, ALL = D.sites.features, $ = id => document.getElementById(id);
+const READ = {umap: (D.combined && (D.combined.umap_hdbscan || D.combined)) || {groups: {}}, phys: (D.combined && D.combined.physical) || null};
+let reading = "umap", U = READ.umap;                 // "umap" = with zoning (U clusters) · "phys" = physical only (P clusters)
+const gid = d => (d.groups || {})[reading];
+const PN = (D.combined && D.combined.patch_names) || {};
+const PAL = ["#1b1b1b","#e4002b","#2f6db5","#2e9e5b","#e08a00","#8a4fb5","#00a0b0","#b5651d","#d14fa0","#6b8e23","#5b5b5b","#f2c200","#7fb3d5","#c0392b","#16a085","#a569bd"];
+let CIDS = Object.keys(U.groups || {});
+function setReading(r) { reading = r; U = READ[r] || READ.umap; CIDS = Object.keys(U.groups || {}); focus = null; }
+const ccol = g => !g ? "#9a9a9a" : g === "outlier" ? "#cfcfcf" : PAL[Math.max(0, CIDS.indexOf(g)) % PAL.length];
+const cdef = g => (U.groups[g] || {}).defined_by || [];
+const cname = g => g === "outlier" ? "outlier" : ((U.groups[g] || {}).name ? `${g} · ${U.groups[g].name}` : g);
+const LC = {trees_shrubs: ["trees / shrubs", "#2e6b30"], grass_herbaceous: ["grass", "#8fd16a"], bare_earth: ["bare earth", "#c9a06a"],
+            water: ["water", "#2f6db5"], impervious_surface: ["paved", "#9a9a9a"], buildings: ["buildings", "#d64532"]};
+const PCOL = {A: "#e6d3a3", B: "#d6826b", C: "#8a9a5b", D: "#5f8f57", E: "#cfcfcf", F: "#b08d57", G: "#2e6b30", H: "#7a7a7a"};
+const pname = k => PN[k] || "image type " + k;
+const fmt = v => v == null || v === "" ? '<span class="gap">no data</span>' : v;
+const row = (k, v) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+const pct = v => v == null ? '<span class="gap">no data</span>' : Math.round(v * 100) + " %";
+$("place").textContent = `${D.place} · ${ALL.length} sites found by the AI · ${D.created}`;
+$("ids").innerHTML = ALL.map(f => `<option value="${f.properties.doc.site_id}">`).join("");
+
+// ---------- filters: fixed rules, switched on or off (no sliders) ----------
+const FILTERS = {
+  ai:    {on: true, name: "AI is fairly sure", rule: "vacant probability of the site ≥ 0.65", test: d => (d.detection.model_probability ?? 0) >= 0.65},
+  area:  {on: true, name: "Large enough", rule: "at least 1,000 m² (chosen from the hand check)", test: d => d.geometry.area_m2 >= 1000},
+  cad:   {on: false, name: "Few buildings", rule: "less than half of the site under Catastro buildings", test: d => (d.detection.building_share_catastro ?? 0) < 0.5},
+  osm:   {on: false, name: "Outside OSM active uses", rule: "less than half in parks, pitches, roads … (OSM)", test: d => (d.detection.osm_active_share ?? 0) < 0.5},
+};
+const passes = d => Object.values(FILTERS).every(f => !f.on || f.test(d));
+let colourBy = "cluster", current = null, focus = null, showOut = true;
+
+// ---------- map ----------
+const map = L.map("map", {zoomSnap: .25});
+const ortho = L.tileLayer.wms("https://geoserveis.icgc.cat/servei/catalunya/orto-territorial/wms",
+  {layers: "ortofoto_color_vigent", format: "image/jpeg", attribution: "Ortofoto © ICGC", maxZoom: 20}).addTo(map);
+const base = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+  {attribution: "© OpenStreetMap contributors © CARTO", subdomains: "abcd", maxZoom: 20});
+L.control.layers({"Orthophoto (ICGC)": ortho, "Map": base}, null, {position: "topleft"}).addTo(map);
+if (D.area) L.geoJSON(D.area, {style: {color: "#111", weight: 2, dashArray: "6 4", fill: false}, interactive: false}).addTo(map);
+const SRC = {
+  osm:  {name: "OSM active uses", d: "parks, pitches, beaches, roads …", layer: L.geoJSON(D.layers.osm_active, {interactive: false, style: {color: "#555", weight: .5, fillColor: "#9a9a9a", fillOpacity: .45}})},
+  cad:  {name: "Catastro buildings", d: "red = declined or ruin in the Catastro record", layer: L.geoJSON(D.layers.catastro_buildings, {interactive: false,
+         style: f => ({color: "#111", weight: .5, fillColor: /declined|ruin/i.test(f.properties.condition || "") ? "#e4002b" : "#333", fillOpacity: .7})})},
+};
+if (D.heat) SRC.heat = {name: "Surface temperature", d: `Landsat ${D.heat.date} · ${D.heat.min}–${D.heat.max} °C · shown, not used to filter`,
+  layer: L.imageOverlay(D.heat.png, D.heat.bounds, {opacity: .7, interactive: false})};
+
+function fillOf(d) {
+  if (colourBy === "cluster") return ccol(gid(d));
+  if (colourBy === "check") { const t = (d.validation || {}).truth; return t === "vacant" ? "#2e9e5b" : t === "not_vacant" ? "#e4002b" : t === "unsure" ? "#f2c200" : "#dddddd"; }
+  if (colourBy === "heat") { const t = d.detection.surface_temperature_vs_surroundings_c; if (t == null) return "#ccc";
+    const x = Math.max(0, Math.min(1, (t + 4) / 8)); return `hsl(${Math.round(230 - 230 * x)},75%,${Math.round(42 + 12 * x)}%)`; }
+  if (colourBy === "osm") return /inside/.test(d.detection.osm_side || "") ? "#9a9a9a" : "#2e9e5b";
+  if (colourBy === "empty") return d.detection.possible_empty_building ? "#e4002b" : "#2e9e5b";
+  return "#999";
+}
+function styleOf(f) {
+  const d = f.properties.doc, sel = current && current.site_id === d.site_id;
+  const inFocus = !focus || gid(d) === focus;
+  if (!passes(d) || !inFocus)
+    return {color: sel ? "#fff" : "#8a8a8a", weight: sel ? 4 : .8, dashArray: "3 3", fillOpacity: 0, opacity: (showOut && !focus) || sel ? .9 : 0};
+  return {color: sel ? "#fff" : "#111", weight: sel ? 4 : 1, fillColor: fillOf(d), fillOpacity: sel ? .85 : .68, opacity: 1, dashArray: null};
+}
+const sites = L.geoJSON(D.sites, {style: styleOf, onEachFeature: (f, l) => {
+  const d = f.properties.doc;
+  l.bindTooltip(() => { const g = gid(d); return `<b>${d.site_id}</b> · ${d.geometry.area_m2.toLocaleString()} m²<br>${g ? `<span style="color:${ccol(g)}">●</span> ${cname(g)}${g !== "outlier" && !(U.groups[g] || {}).name && cdef(g)[0] ? " · " + cdef(g)[0].text : ""}` : "not clustered"}`; }, {className: "tip", sticky: true});
+  l.on("click", () => showSite(d.site_id));
+  l.on("mouseover", () => { if (!current || current.site_id !== d.site_id) l.setStyle({weight: 3}); });
+  l.on("mouseout", () => sites.resetStyle(l));
+}}).addTo(map);
+map.fitBounds(sites.getBounds(), {padding: [20, 20]});
+const byId = {}; sites.eachLayer(l => byId[l.feature.properties.doc.site_id] = l);
+const legend = L.control({position: "bottomleft"});
+legend.onAdd = () => { const el = L.DomUtil.create("div", "legend"); el.id = "legend"; L.DomEvent.disableScrollPropagation(el); return el; };
+legend.addTo(map);
+function drawLegend() {
+  let h = "";
+  if (colourBy === "cluster") h = CIDS.map(g => `<div><i style="background:${ccol(g)}"></i><b>${cname(g)}</b> <span class="why">${(U.groups[g] || {}).name ? "" : (cdef(g)[0] || {}).text || ""}</span></div>`).join("") + `<div><i style="background:#cfcfcf"></i>outlier · fits no cluster</div>`;
+  if (colourBy === "check") h = `<div><i style="background:#2e9e5b"></i>checked: vacant</div><div><i style="background:#e4002b"></i>checked: not vacant</div><div><i style="background:#f2c200"></i>unsure</div><div><i style="background:#ddd"></i>not checked</div>`;
+  if (colourBy === "heat") h = `<div><i style="background:hsl(230,75%,42%)"></i>4 °C cooler than its 300 m ring</div><div><i style="background:hsl(115,75%,48%)"></i>same</div><div><i style="background:hsl(0,75%,54%)"></i>4 °C warmer</div>`;
+  if (colourBy === "osm") h = `<div><i style="background:#2e9e5b"></i>outside OSM active use</div><div><i style="background:#9a9a9a"></i>inside OSM active use</div>`;
+  if (colourBy === "empty") h = `<div><i style="background:#e4002b"></i>possible empty building</div><div><i style="background:#2e9e5b"></i>open land</div>`;
+  $("legend").innerHTML = h;
+}
+const remaining = () => ALL.map(f => f.properties.doc).filter(d => passes(d) && (!focus || gid(d) === focus));
+function refresh() { sites.setStyle(styleOf); drawLegend(); if ($("count")) countBox(); }
+
+// ---------- filters tab ----------
+function countBox() {
+  const ok = remaining(), ha = ok.reduce((a, d) => a + d.geometry.area_m2, 0) / 1e4;
+  const lab = ALL.map(f => f.properties.doc).filter(d => d.validation && d.validation.truth !== "unsure");
+  let v = "";
+  if (lab.length) {
+    const vac = lab.filter(d => d.validation.truth === "vacant"), keep = lab.filter(passes), kv = keep.filter(d => d.validation.truth === "vacant");
+    v = `<div class="v">Hand check: <b>${keep.length ? Math.round(100 * kv.length / keep.length) : 0} %</b> of the checked sites left are really vacant (no filter: ${Math.round(100 * vac.length / lab.length)} %) · <b>${vac.length ? Math.round(100 * kv.length / vac.length) : 0} %</b> of the vacant ones kept · ${lab.length} checked</div>`;
+  }
+  $("count").innerHTML = `<div class="n">${ok.length}<small>of ${ALL.length} sites · ${ha.toFixed(0)} ha${focus ? " · cluster " + focus : ""}</small></div>${v}`;
+}
+function filtersPanel() {
+  let h = `<div class="count" id="count"></div><div class="k">Filters · switch on to keep only the sites that pass</div>`;
+  for (const [k, f] of Object.entries(FILTERS)) {
+    const rej = ALL.filter(x => !f.test(x.properties.doc)).length;
+    h += `<div class="tog ${f.on ? "on" : ""}" data-f="${k}"><span class="sw"></span><div><div class="t">${f.name}</div><div class="d">${f.rule}</div></div><span class="r">−${rej}</span></div>`;
+  }
+  h += `<div class="tog ${showOut ? "on" : ""}" id="outT"><span class="sw"></span><div><div class="t">Show removed sites</div><div class="d">thin dashed outline</div></div></div>`;
+  h += `<div class="k">Colour the sites by</div><div class="seg" id="seg">` + [["cluster", reading === "phys" ? "Cluster (physical)" : "Cluster (with zoning)"], ["check", "Hand check"], ["heat", "Heat vs surroundings"], ["osm", "OSM side"], ["empty", "Possible empty building"]]
+    .map(([k, n]) => `<button data-c="${k}" class="${colourBy === k ? "on" : ""}">${n}</button>`).join("") + `</div>`;
+  h += `<div class="k">Source data · to look at, does not filter</div>`;
+  for (const [k, s] of Object.entries(SRC))
+    h += `<div class="tog ${map.hasLayer(s.layer) ? "on" : ""}" data-s="${k}"><span class="sw"></span><div><div class="t">${s.name}</div><div class="d">${s.d}</div></div></div>`;
+  h += `<div class="tog" style="cursor:default;opacity:.55"><span class="sw"></span><div><div class="t">Activity (people)</div><div class="d">planned</div></div></div>`;
+  $("panel").innerHTML = h;
+  document.querySelectorAll("[data-f]").forEach(el => el.onclick = () => { const f = FILTERS[el.dataset.f]; f.on = !f.on; el.classList.toggle("on", f.on); refresh(); });
+  $("outT").onclick = () => { showOut = !showOut; $("outT").classList.toggle("on", showOut); refresh(); };
+  document.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { colourBy = b.dataset.c; document.querySelectorAll("[data-c]").forEach(x => x.classList.toggle("on", x === b)); refresh(); });
+  document.querySelectorAll("[data-s]").forEach(el => el.onclick = () => { const L_ = SRC[el.dataset.s].layer;
+    if (map.hasLayer(L_)) map.removeLayer(L_); else { L_.addTo(map); sites.bringToFront(); } el.classList.toggle("on", map.hasLayer(L_)); });
+  countBox();
+}
+
+// ---------- site tab ----------
+function bar(parts) {
+  return `<div class="bar">${parts.filter(p => p[1] > 0).map(([n, v, c]) => `<div title="${n} ${Math.round(v)} %" style="width:${v}%;background:${c}"></div>`).join("")}</div>
+    <div class="keys">${parts.filter(p => p[1] >= 1).map(([n, v, c]) => `<span><i style="background:${c}"></i>${n} ${Math.round(v)} %</span>`).join("")}</div>`;
+}
+function showSite(id, fly = true) {
+  const l = byId[id]; if (!l) return;
+  const d = l.feature.properties.doc; current = d; tab("site", false); refresh();
+  if (fly) map.flyToBounds(l.getBounds(), {maxZoom: 18.5, padding: [70, 70], duration: .8});
+  const de = d.detection, core = d.core || {}, cc = core.current_conditions || {}, st = core.site || {}, g = gid(d);
+  const list = remaining().map(x => x.site_id), i = list.indexOf(id);
+  let h = `<div class="hero"><span class="id">${d.site_id}</span><span class="a">${d.geometry.area_m2.toLocaleString()} m²${st.parcel_shape ? " · " + st.parcel_shape + " shape" : ""}</span></div><div>`;
+  h += g ? `<span class="chip"><i style="background:${ccol(g)}"></i>${g === "outlier" ? "outlier: fits no cluster" : "cluster " + cname(g)}</span>` : `<span class="chip mut">not clustered (under 1,000 m²)</span>`;
+  h += passes(d) ? `<span class="chip">passes the filters</span>` : `<span class="chip mut">removed by a filter</span>`;
+  if (de.possible_empty_building) h += `<span class="chip warn">possible empty building</span>`;
+  if (d.validation) h += `<span class="chip ${d.validation.truth === "vacant" ? "" : "warn"}">hand check: ${d.validation.truth.replace("_", " ")}</span>`;
+  h += `</div><div class="nav"><button id="prev" ${i <= 0 ? "disabled" : ""}>← previous</button><button id="zoom">zoom to site</button><button id="next" ${i < 0 || i >= list.length - 1 ? "disabled" : ""}>next →</button></div>`;
+  if (g && g !== "outlier") h += `<div class="card"><h3><span style="color:${ccol(g)}">●</span> What kind of site (cluster ${cname(g)})</h3><div class="why">${cdef(g).map(x => x.text).join(" · ")}</div></div>`;
+  if (READ.phys) { const other = reading === "umap" ? "phys" : "umap", og = (d.groups || {})[other], OG = (READ[other].groups || {})[og];
+    if (og) h += `<div class="why" style="margin-top:6px">${other === "phys" ? "Physical only" : "With zoning"}: <b>${og}</b>${OG ? " · " + (OG.name || OG.defined_by.slice(0, 3).map(x => x.text).join(" · ")) : ""}</div>`; }
+  h += `<div class="card"><h3>Filters</h3>` + Object.values(FILTERS).map(f => row(`${f.name}<br><span class="why">${f.rule}</span>`,
+    f.test(d) ? `<span class="ok">✓ passes</span>${f.on ? "" : ' <span class="gap">(off)</span>'}` : `<span class="no">✗ fails</span>${f.on ? "" : ' <span class="gap">(off)</span>'}`)).join("") + `</div>`;
+  if (cc.land_cover_pct) h += `<div class="card"><h3>Ground (AI land cover, ICGC 2025)</h3>` + bar(Object.entries(LC).map(([k, [n, c]]) => [n, cc.land_cover_pct[k] || 0, c])) +
+    (cc.vegetation && cc.vegetation.ndvi_mean != null ? `<div class="why" style="margin-top:6px">NDVI ${cc.vegetation.ndvi_mean}${cc.succession_stage ? " · vegetation: " + cc.succession_stage : ""}</div>` : "") + `</div>`;
+  const mix = Object.entries(d.visual.patch_mix || {}).sort((a, b) => b[1] - a[1]);
+  if (mix.length) h += `<div class="card"><h3>What the image looks like (32 m tiles)</h3>` + bar(mix.map(([k, v]) => [pname(k), v * 100, PCOL[k] || "#999"])) + `</div>`;
+  const objs = core.objects || [], blds = objs.filter(o => o.object_class === "building"), other = objs.filter(o => o.object_class !== "building");
+  h += `<div class="card"><h3>On the site</h3>` + row("Catastro buildings", blds.length ? `${blds.length}${blds.some(b => /declined|ruin/i.test(b.condition || "")) ? ' · <span class="no">some declined / ruin</span>' : ""}` : "none") +
+    row("share under buildings", pct(de.building_share_catastro)) + row("year built (earliest)", fmt((core.case || {}).year_built)) +
+    row("structures (OSM)", other.length ? [...new Set(other.map(o => o.name))].join(", ") : "none") + row("cadastral parcels", fmt(st.n_parcels)) + `</div>`;
+  const z = cc.zoning;
+  h += `<div class="card"><h3>Zoning (MUC)</h3>` + (z && z.qualifications && z.qualifications.length ? z.qualifications.slice(0, 5).map(q => row(`${q.code} <span class="why">${q.description || ""}</span>`, Math.round(Math.min(q.share, 1) * 100) + " %")).join("") : '<span class="gap">no zoning found</span>') + `</div>`;
+  const cn = st.connectivity || {}, sv = st.services_400m || {};
+  h += `<div class="card"><h3>Around the site</h3>` + row("bus stop", fmt(cn.nearest_bus_stop_m != null ? cn.nearest_bus_stop_m + " m" : null)) + row("metro", fmt(cn.nearest_rail_metro_m != null ? cn.nearest_rail_metro_m + " m" : null)) +
+    row("supermarket", fmt(cn.nearest_local_services_m != null ? cn.nearest_local_services_m + " m" : null)) + row("to the centre", fmt(cn.distance_to_centre_km != null ? cn.distance_to_centre_km + " km" : null)) +
+    row("within 400 m", Object.entries(sv).filter(([k, v]) => v).map(([k, v]) => `${v} ${k.replace("_", " ")}`).join(" · ") || "—") +
+    row("500 m ring", cc.surrounding_context ? `${cc.surrounding_context} · ${cc.surrounding_built_up_pct ?? "—"} % built` : '<span class="gap">no data</span>') +
+    row("nearest other vacant site", fmt(cc.nearest_other_vacant_site_m != null ? cc.nearest_other_vacant_site_m + " m" : null)) + `</div>`;
+  h += `<div class="card"><h3>Evidence layers</h3>` + row("AI vacant probability", fmt(de.model_probability)) + row("OSM active use", pct(de.osm_active_share)) +
+    row("surface temperature", de.surface_temperature_c == null ? '<span class="gap">no data</span>' : `${de.surface_temperature_c} °C · ${(de.surface_temperature_vs_surroundings_c ?? 0) > 0 ? "+" : ""}${de.surface_temperature_vs_surroundings_c ?? "—"} °C vs its surroundings`) +
+    row("part of AI detection", fmt(de.parent_detection)) + `</div>`;
+  $("panel").innerHTML = h; $("panel").scrollTop = 0;
+  $("prev").onclick = () => showSite(list[i - 1]); $("next").onclick = () => showSite(list[i + 1]);
+  $("zoom").onclick = () => map.flyToBounds(l.getBounds(), {maxZoom: 18.5, padding: [70, 70], duration: .8});
+}
+
+// ---------- clusters tab ----------
+function clustersPanel() {
+  let h = READ.phys ? `<div class="k">Reading</div><div class="seg"><button data-rd="umap" class="${reading === "umap" ? "on" : ""}">With zoning (U)</button><button data-rd="phys" class="${reading === "phys" ? "on" : ""}">Physical only (P)</button></div>` : "";
+  h += `<div class="k">${CIDS.length} clusters · ${U.outliers_pct ?? "—"} % outliers · stability ${U.stability_ari ?? "—"}</div>
+    <div class="why">Sites grouped by ${U.reading || "the site itself"} with UMAP + HDBSCAN; location is not used. Click a cluster to show only its sites.</div>`;
+  if (focus) h += `<div class="nav"><button id="all">show all clusters</button></div>`;
+  for (const g of CIDS) {
+    const v = U.groups[g], ids = ALL.map(f => f.properties.doc).filter(d => gid(d) === g);
+    h += `<div class="ccard ${focus === g ? "on" : ""}" data-g="${g}"><div class="h"><i style="background:${ccol(g)}"></i>${cname(g)}<span>${v.n_sites} sites · ~${(v.mean_area_m2 || 0).toLocaleString()} m²</span></div>
+      <div class="why">${v.defined_by.slice(0, 5).map(x => x.text).join(" · ")}</div>
+      ${(v.typical_sites || []).length ? `<div class="list"><span class="why">typical:</span>${v.typical_sites.slice(0, 6).map(id => `<button data-id="${id}">${id}</button>`).join("")}</div>` : ""}
+      ${focus === g ? `<div class="list">${ids.slice(0, 60).map(d => `<button data-id="${d.site_id}">${d.site_id}</button>`).join("")}${ids.length > 60 ? `<span class="why">+ ${ids.length - 60} more</span>` : ""}</div>` : ""}</div>`;
+  }
+  const T = U.typology_comparison;
+  if (T && T.n) { const cols = [...new Set(Object.values(T.table).flatMap(r => Object.keys(r)))].sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
+    h += `<div class="k">Clusters vs your typology (${T.n} of your typed sites)</div><div class="why">Which cluster the detected site under each of your drawn, typed sites fell into. Your types were not used to make the clusters.</div>
+      <div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;margin-top:6px"><tr><th></th>${cols.map(c => `<th style="padding:3px 6px;border-bottom:2px solid #111">${c}</th>`).join("")}</tr>
+      ${Object.entries(T.table).sort().map(([t, r]) => `<tr><th style="text-align:left;padding:3px 6px">${t}</th>${cols.map(c => `<td style="text-align:center;padding:3px 6px;border-bottom:1px solid #e4e4e4">${r[c] || ""}</td>`).join("")}</tr>`).join("")}</table></div>`; }
+  if (D.combined && D.combined.view) h += `<div class="k">Cluster space</div><div class="why">Every site as a dot, placed by how similar it is to the others (UMAP 3D / 2D, t-SNE).</div><p><a href="${D.combined.view}" target="_blank">Open the 3D view →</a></p>`;
+  if (D.img && D.img.patch) h += `<div class="k">Image types (32 m tiles, found without labels)</div><div class="keys">${Object.keys(PCOL).map(k => `<span><i style="background:${PCOL[k]}"></i>${k} = ${pname(k)}</span>`).join("")}</div><img class="fig" src="${D.img.patch}">`;
+  $("panel").innerHTML = h;
+  if ($("all")) $("all").onclick = () => { focus = null; refresh(); clustersPanel(); };
+  document.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => { setReading(b.dataset.rd); colourBy = "cluster"; refresh(); clustersPanel(); });
+  document.querySelectorAll("[data-g]").forEach(el => el.onclick = e => {
+    if (e.target.dataset.id) return;
+    focus = focus === el.dataset.g ? null : el.dataset.g; refresh(); clustersPanel();
+    if (focus) { const b = L.featureGroup(Object.values(byId).filter(l => gid(l.feature.properties.doc) === focus)).getBounds(); if (b.isValid()) map.flyToBounds(b, {padding: [40, 40], duration: .8}); }
+  });
+  document.querySelectorAll("[data-id]").forEach(b => b.onclick = () => showSite(b.dataset.id));
+}
+
+function tab(t, render = true) {
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  if (!render) return;
+  if (t === "filters") filtersPanel();
+  if (t === "clusters") clustersPanel();
+  if (t === "site") { if (current) showSite(current.site_id, false); else $("panel").innerHTML = '<div class="why">Click a site on the map, or type its id in the search box.</div>'; }
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => tab(b.dataset.t));
+$("search").onchange = e => { const id = e.target.value.trim(); if (byId[id]) showSite(id); };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "Escape") { current = null; refresh(); tab("filters"); }
+  if (current && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+    const list = remaining().map(x => x.site_id), i = list.indexOf(current.site_id), j = i + (e.key === "ArrowRight" ? 1 : -1);
+    if (list[j]) showSite(list[j]);
+  }
+});
+filtersPanel(); drawLegend();
+}
+</script>
+</body>
+</html>

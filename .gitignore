@@ -24,3 +24,6 @@ flickr_key.txt
 *token*
 __pycache__/
 *.pyc
+
+# The website (GitHub Pages, folder docs/) is published with its data
+!docs/data.js
