@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The City in Waiting · funky</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.css">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* v0.5, 1 Dec 2026 (Ece): globe intro + search, pins instead of hatched sites, curtain menu (ref: Rue Studio),
+   funnel + tags filters, no previous / next, outline on click, short cluster list with in-site 3D, step-by-step design */
+:root{--bg:#f3f2ee;--ink:#111;--mut:#7d7c77;--line:#d8d7d1;--mono:'IBM Plex Mono',monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.5 Archivo,Arial,sans-serif;overflow:hidden}
+.m{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+.mut{color:var(--mut)}
+/* ---- intro: the earth ---- */
+#intro{position:fixed;inset:0;z-index:3000;background:var(--bg);transition:opacity .7s ease}
+#globe{position:absolute;inset:0;filter:grayscale(1) contrast(1.05)}
+#intro.go #globe{transform:scale(2.4);filter:grayscale(1) blur(10px);opacity:0;
+  transition:transform 1.2s cubic-bezier(.7,0,.3,1),filter 1.1s ease,opacity .9s ease .3s}
+#flash{position:absolute;left:50%;top:50%;width:60vmax;height:60vmax;margin:-30vmax 0 0 -30vmax;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,#fff 0 45%,rgba(255,255,255,.85) 60%,rgba(255,255,255,0) 72%);transform:scale(0)}
+#intro.go #flash{transform:scale(4.2);transition:transform 1.15s cubic-bezier(.7,0,.3,1) .1s}
+#intro.gone{opacity:0;pointer-events:none;transition:opacity 1s ease}
+#map{transition:filter 1.6s ease}
+#map.arrive{filter:blur(8px) grayscale(.6);transition:none}
+.corner{position:absolute;z-index:3}
+#iTitle{top:16px;left:20px}
+#iSearch{top:10px;right:20px;display:flex;gap:10px;align-items:center}
+input.q{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:transparent;border:0;border-bottom:1px solid var(--ink);padding:4px 2px;width:230px;outline:0;color:var(--ink)}
+#iMsg{top:40px;right:20px}
+#iHint{bottom:18px;left:20px}
+#iNum{bottom:18px;right:20px;text-align:right}
+/* ---- top bar + curtain ---- */
+#bar{position:fixed;top:0;left:0;right:0;height:32px;display:flex;align-items:center;padding:0 16px;gap:20px;background:var(--bg);z-index:1001;border-bottom:1px solid var(--line)}
+#bar .mid{position:absolute;left:50%;transform:translateX(-50%)}
+#bar nav{margin-left:auto;display:flex;gap:18px;align-items:center}
+#bar nav button.on{text-decoration:underline;text-underline-offset:4px}
+#map{position:fixed;top:32px;left:0;right:0;bottom:0;background:#e9e8e3}
+#curtain{position:fixed;top:44px;right:12px;width:450px;max-height:calc(100vh - 60px);overflow-y:auto;background:#fff;z-index:1000;
+  border:1.5px solid var(--ink);border-radius:0;padding:12px 16px 14px;clip-path:inset(0 0 100% 0);visibility:hidden;
+  transition:clip-path .55s cubic-bezier(.2,.8,.2,1),visibility 0s linear .55s}
+#curtain.open{clip-path:inset(0 0 0 0);visibility:visible;transition:clip-path .55s cubic-bezier(.2,.8,.2,1) .25s,visibility 0s}
+#pin{top:10px;right:14px}
+/* ---- the deck: the four main headings as cards over the map (ref: Rue Studio) ---- */
+#deck{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:1002;display:flex;gap:16px;align-items:flex-start;padding-top:60px;pointer-events:none;
+  transition:padding .55s cubic-bezier(.6,0,.3,1),gap .4s}
+#deck.dock{padding-top:4px;gap:6px}
+#deck.dock .dk{width:64px}#deck.dock .dk .im{height:24px}
+#deck.dock .dk .cap,#deck.dock .dk .sub{display:none}
+#deck.dock .dk.act .im{outline:2px solid var(--ink);outline-offset:1px}
+#deck.dock:not(.fold):hover{padding-top:4px;gap:16px}
+#deck.dock:not(.fold):hover .dk{width:150px}#deck.dock:not(.fold):hover .dk .im{height:200px}
+#deck.dock:not(.fold):hover .dk .cap,#deck.dock:not(.fold):hover .dk .sub{display:block}
+#deck.dock:not(.fold):hover .dk:hover{width:200px}#deck.dock:not(.fold):hover .dk:hover .im{height:266px}
+#deck .dk{pointer-events:auto;width:150px;cursor:pointer;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+#deck .dk .im{height:200px;border-radius:0;background:var(--bg);border:0;display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden;
+  transition:height .4s cubic-bezier(.2,.8,.2,1)}
+#deck .dk .im.photo{padding:0;background:#fff}#deck .dk .im img{width:100%;height:100%;object-fit:cover;display:block}
+#deck .dk[data-dk="clusters"] .im img{object-fit:contain;padding:18px}#deck .dk[data-dk="designs"] .im.photo{background:#000}
+#deck .dk:hover{width:200px}#deck .dk:hover .im{height:266px}
+#deck .dk .cap{margin-top:8px;display:block;font-weight:600;font-size:12px;color:var(--ink)}
+#deck .dk .sub{display:block;font-size:12px;font-weight:600;color:var(--ink)}
+.sh{display:flex;justify-content:space-between;gap:20px;color:var(--mut);margin-top:6px}
+#panel>.sh:first-child{padding-right:70px}
+.strip{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;padding:10px 0 8px}
+.cd{flex:none;width:calc(50% - 6px);cursor:pointer;transition:opacity .2s}
+.cd .im{height:112px;background:#f2f2f2;border-radius:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:8px;transition:background .2s}
+.cd:hover .im{background:#e8e8e8}
+.cd.on .im{background:#e2e2e2;outline:1.5px solid var(--ink);outline-offset:-1.5px}.cd.on .cap{text-decoration:underline;text-underline-offset:3px}
+.cd.off{opacity:.38}
+.cd.static{cursor:default}.cd.static:hover .im{background:#f2f2f2}.cd.static.on .im{outline:0}
+.cd .cap{margin-top:6px;line-height:1.35}
+.cd .sub{font-size:11.5px;color:var(--mut);margin-top:2px}
+.num{font:800 30px/1 Archivo,sans-serif;letter-spacing:-.5px}
+.b4{height:4px;background:#d6d6d6;margin-top:10px}.b4 i{display:block;height:4px;background:var(--ink)}
+.cd.wide{width:100%}
+.cd.wide .im,.cd.wide:hover .im{height:auto;max-height:240px;align-items:flex-start;justify-content:flex-start;flex-wrap:wrap;gap:5px;align-content:flex-start;overflow-y:auto;background:#f2f2f2}
+.mini{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;gap:4px;width:100%;height:100%}
+.mini div{min-height:0}
+#curtain #panel{transition:opacity .25s}
+#pin{position:absolute;top:12px;right:16px}
+.k{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:18px 0 8px}
+.k:first-child{margin-top:0}
+.big{font:800 40px/1 Archivo,sans-serif;letter-spacing:-.6px}
+.mid2{font:600 22px/1.1 Archivo,sans-serif}
+.step{cursor:pointer;padding:5px 0;transition:opacity .2s}
+.step .t{display:flex;justify-content:space-between;gap:10px}
+.step .r{font-size:11.5px;color:var(--mut)}
+.step .b{height:4px;background:var(--line);margin-top:4px}
+.step .b i{display:block;height:4px;background:var(--ink);transition:width .45s}
+.step.off{opacity:.33}
+.tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tags .lab{font-family:var(--mono);font-size:10px;text-transform:uppercase;color:var(--mut);width:100%;margin-top:6px}
+.dtop{position:sticky;top:0;z-index:3;background:var(--panel,#fff);padding:10px 0 8px}
+.dtop .tag{font-size:12px;padding:6px 12px;background:var(--ink);color:#fff}
+.tag{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;border:1px solid var(--ink);padding:3px 8px;display:inline-flex;gap:6px;align-items:center;cursor:pointer;user-select:none}
+.tag.on{background:var(--ink);color:var(--bg)}
+.tag.static{cursor:default}
+.tag i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.tag:hover{background:#ececec}.tag.on:hover{background:#333}.tag.static:hover{background:none}
+.row{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line)}
+.row b{font-weight:600;text-align:right}
+.card{border-top:1px solid var(--ink);padding-top:6px;margin-top:18px}
+.card h3{font-family:var(--mono);font-size:10.5px;font-weight:500;text-transform:uppercase;letter-spacing:.05em;margin:0 0 4px}
+.ok{color:#2e7d32}.no{color:#c62828}
+.barx{display:flex;height:8px;margin:6px 0}
+.keys{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11.5px;color:var(--mut)}
+.keys i{display:inline-block;width:8px;height:8px;margin-right:4px}
+.lyr{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+.lyr .sw{width:13px;height:13px;border:1px solid var(--ink);flex:none}
+.lyr .no_{margin-left:auto;color:var(--mut);font-size:11.5px}
+.lyr:hover{background:#ebeae4}
+.lyr.dis{opacity:.35;cursor:default}
+.opts{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px 23px}
+.btn{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;border:1px solid var(--ink);padding:6px 10px;display:inline-block}
+.btn:hover{background:#e4e3dd}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.clu{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.clu i{width:10px;height:10px;border-radius:50%;flex:none}
+.clu .n{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--mut)}
+.clu.on{background:#e4e3dd}
+.dlist .it{padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.dlist .it:hover{background:#ebeae4}
+.sc{display:grid;grid-template-columns:1fr 70px 30px;gap:2px 8px;font-size:11.5px;align-items:center}
+.sc .b{height:4px;background:var(--line)}.sc .b i{display:block;height:4px;background:var(--ink)}
+#basesw{position:fixed;left:14px;bottom:12px;z-index:998;display:flex;gap:12px;background:var(--bg);padding:5px 9px}
+#basesw button.on{text-decoration:underline;text-underline-offset:3px}
+#legend{position:fixed;left:14px;bottom:42px;z-index:998;background:var(--bg);padding:8px 10px;max-width:280px;max-height:40vh;overflow:auto}
+.lg{display:flex;align-items:center;gap:6px;margin:2px 0}.lg i{width:8px;height:8px;border-radius:50%;flex:none}
+.leaflet-tooltip.tip{border:0;border-radius:0;box-shadow:none;background:var(--ink);color:var(--bg);font-family:var(--mono);font-size:10.5px;text-transform:uppercase;padding:2px 6px}
+.leaflet-tooltip.tip:before{display:none}
+.leaflet-control-attribution{font-size:9px;background:rgba(243,242,238,.8)!important}
+.leaflet-control-zoom a{border-radius:0!important;background:var(--bg)!important;color:var(--ink)!important}
+.leaflet-bar{border:1px solid var(--ink)!important;border-radius:0!important;box-shadow:none!important}
+#v3d{display:none;position:fixed;top:32px;left:0;right:0;bottom:0;z-index:2000;background:var(--bg)}
+#v3dc{position:absolute;inset:0}
+#v3dh{position:absolute;top:10px;left:16px;right:16px;display:flex;gap:14px;z-index:2;align-items:center}
+#v3dk{position:absolute;left:16px;bottom:14px;z-index:2}
+a{color:var(--ink)}
+/* ======== funky skin (1 Dec, Ece): same layout, Bricolage Grotesque + Flavour United colours ======== */
+:root{--bg:#FFF6E6;--ink:#1E4380;--mut:#5c6f9a;--line:#d7dbe8;--mono:'Bricolage Grotesque',sans-serif;
+  --y:#FBBA16;--g:#00492C;--b:#9BCCD0;--r:#E22028;--p:#E2B2B4;--n:#1E4380;--m:#B1D8B8;--o:#E04E26}
+html,body{font-family:'Bricolage Grotesque',Archivo,sans-serif;color:var(--ink)}
+.m{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:12px;letter-spacing:.02em}
+.big,.num,.mid2{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;letter-spacing:-.02em}
+#intro{background:var(--y)}
+#globe{filter:none}
+#iTitle{font-size:30px;font-weight:800;letter-spacing:-.02em;text-transform:none;color:var(--g);line-height:1}
+#iSearch input.q{border-bottom:2px solid var(--g);color:var(--g);font-size:13px}
+#iSearch input.q::placeholder{color:rgba(0,73,44,.6)}
+#iSearch button,#iHint,#iNum,#iMsg{color:var(--g)}
+#flash{background:radial-gradient(circle,var(--p) 0 42%,rgba(226,178,180,.85) 58%,rgba(226,178,180,0) 72%)}
+#bar{background:var(--g);border-bottom:0}
+#bar .m,#bar button,#bar input.q{color:var(--y)}
+#bar input.q{border-bottom-color:var(--y)}#bar input.q::placeholder{color:rgba(251,186,22,.7)}
+#place{color:var(--b)!important}
+#curtain{background:#fff;border:2.5px solid var(--n)}
+#curtain .k,.sh{color:var(--r)}
+.cd .im{background:var(--b)}
+.strip .cd:nth-child(6n+1) .im{background:var(--y)}.strip .cd:nth-child(6n+2) .im{background:var(--b)}
+.strip .cd:nth-child(6n+3) .im{background:var(--p)}.strip .cd:nth-child(6n+4) .im{background:var(--m)}
+.strip .cd:nth-child(6n+5) .im{background:#f6d38a}.strip .cd:nth-child(6n) .im{background:#c9dcef}
+.cd.wide .im,.cd.wide:hover .im{background:#FFF6E6!important}
+.cd.on .im{outline:2.5px solid var(--r);outline-offset:-2.5px}
+.cd:hover .im{filter:brightness(.97)}
+.b4{background:rgba(30,67,128,.18)}.b4 i{background:var(--n)}
+.tag{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:11.5px;border:2px solid var(--n);color:var(--n);text-transform:none}
+.tag.on{background:var(--r);border-color:var(--r);color:#fff}.tag:hover{background:var(--p)}.tag.on:hover{background:#c41a21}
+.row{border-bottom-color:var(--line)}
+.leaflet-tooltip.tip{background:var(--r);color:#fff;font-family:'Bricolage Grotesque',sans-serif;font-weight:700}
+#legend,#basesw{background:#fff;border:2px solid var(--n)}
+#deck .dk .cap{color:var(--g);font-size:14px;font-weight:800;text-transform:none;letter-spacing:-.01em}
+#deck .dk .sub{color:var(--g);font-weight:600}
+#deck .dk[data-dk="filters"] .im.photo{background:var(--y)}#deck .dk[data-dk="site"] .im.photo{background:var(--n)}
+#deck .dk[data-dk="clusters"] .im.photo{background:var(--r)}#deck .dk[data-dk="designs"] .im.photo{background:var(--m)}
+#deck.dock .dk.act .im{outline:2.5px solid var(--y)}
+#v3d{background:var(--y)}
+.ok{color:var(--g)}.no{color:var(--r)}
+</style>
+</head>
+<body>
+<!-- ======== intro: the earth ======== -->
+<div id="intro">
+  <div id="globe"></div><div id="flash"></div>
+  <div class="corner m" id="iTitle">The City in Waiting</div>
+  <form class="corner" id="iSearch" autocomplete="off"><input class="q" id="iq" placeholder="Search a city — try Barcelona"><button class="m">Go →</button></form>
+  <div class="corner m mut" id="iMsg"></div>
+  <div class="corner m mut" id="iHint">Drag to turn the earth</div>
+  <div class="corner m mut" id="iNum"></div>
+</div>
+<!-- ======== app ======== -->
+<div id="bar">
+  <span class="m">The City in Waiting</span><span class="m mut" id="place"></span>
+  <nav>
+    <input class="q" id="search" list="ids" placeholder="Go to site · D_001-2" style="width:170px"><datalist id="ids"></datalist>
+    <button class="m" id="back">(Back)</button>
+  </nav>
+</div>
+<div id="map"></div>
+<div id="deck"></div>
+<div id="curtain"><button class="m mut" id="pin">close ×</button><div id="panel"></div></div>
+<div id="basesw" class="m"><button data-b="map" class="on">Map</button><button data-b="ortho">Orthophoto</button></div>
+<div id="legend" class="m"></div>
+<div id="v3d"><div id="v3dh" class="m"><b id="v3dt"></b><span id="v3dn" class="mut"></span><button id="v3dx" class="m" style="margin-left:auto;border:1.5px solid currentColor;padding:5px 10px">← back to the map</button></div>
+  <div id="v3dk" class="m"></div><div id="v3dc"></div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.min.js"></script>
+<script src="https://unpkg.com/globe.gl@2"></script>
+<script src="data.js"></script>
+<script type="importmap">
+{"imports": {"three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+             "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from "three";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+let R = null, anim = null, onDown = null;
+const BG = 0xf3f2ee;
+const GC = {existing_trees: 0x5e9a4a, green_corridor: 0xa9d18e, car_road: 0x8a8a8a, cycle_lane: 0x2a9d8f, path: 0xd9d4c7, plaza: 0xefe6cf, trees: 0x8fbf6f, community_garden: 0xa8876a, playground: 0xf2c14e,
+  lawn_meadow: 0xbfdc9a, open_space: 0xc9dfb0, equipment_open_space: 0xc9dfb0};
+function shape(rg) {
+  const s = new THREE.Shape(rg[0].map(([x, y]) => new THREE.Vector2(x, y)));
+  rg.slice(1).forEach(h => s.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y)))));
+  return s;
+}
+function solid(rg, h, col, op = 1, lift = 0.05) {
+  const g = h > 0 ? new THREE.ExtrudeGeometry(shape(rg), {depth: h, bevelEnabled: false}) : new THREE.ShapeGeometry(shape(rg));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({color: col, transparent: op < 1, opacity: op,
+    polygonOffset: h === 0, polygonOffsetFactor: -lift * 20, polygonOffsetUnits: -lift * 20}));
+  m.rotation.x = -Math.PI / 2; m.position.y = h > 0 ? 0 : lift;
+  return m;
+}
+function inside(pt, ring) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function inRg(pt, rg) { return inside(pt, rg[0]) && !rg.slice(1).some(h => inside(pt, h)); }
+function scatter(rg, step, jitter, seed) {
+  let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const xs = rg[0].map(p => p[0]), ys = rg[0].map(p => p[1]), pts = [];
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += step)
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += step) {
+      const p = [x + (rnd() - .5) * jitter, y + (rnd() - .5) * jitter];
+      if (inRg(p, rg)) pts.push([p[0], p[1], rnd()]);
+    }
+  return pts;
+}
+function greenery(scene, ground) {
+  const trees = [], beds = [];
+  ground.forEach((b, i) => {
+    if (b.k === "trees") trees.push(...scatter(b.r, 6, 3, 1000 + i));
+    if (b.k === "existing_trees") trees.push(...scatter(b.r, 5, 2, 3000 + i));
+    if (b.k === "green_corridor") trees.push(...scatter(b.r, 9, 3, 4000 + i).filter(p => p[2] > .35));
+    if (b.k === "lawn_meadow") trees.push(...scatter(b.r, 18, 8, 2000 + i).filter(p => p[2] > .55));
+    if (b.k === "community_garden") beds.push(...scatter(b.r, 3.2, 0, 5000 + i));
+  });
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3();
+  const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({color: 0x5f9a4a, flatShading: true}), trees.length);
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(.15, .2, 1, 6), new THREE.MeshLambertMaterial({color: 0x7a5a3a}), trees.length);
+  trees.forEach(([x, y, r], i) => {
+    const h = 5 + r * 4, cr = 2 + r * 1.6;
+    M.compose(P.set(x, h, -y), Q, S.set(cr, cr * .9, cr)); crown.setMatrixAt(i, M);
+    M.compose(P.set(x, h / 2, -y), Q, S.set(1, h, 1)); trunk.setMatrixAt(i, M);
+  });
+  const bed = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, .4, 2.4), new THREE.MeshLambertMaterial({color: 0x8d6e4f}), beds.length);
+  const leaf = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, .3, 2.2), new THREE.MeshLambertMaterial({color: 0x9cc96b}), beds.length);
+  beds.forEach(([x, y], i) => {
+    M.compose(P.set(x, .2, -y), Q, S.set(1, 1, 1)); bed.setMatrixAt(i, M);
+    M.compose(P.set(x, .5, -y), Q, S.set(1, 1, 1)); leaf.setMatrixAt(i, M);
+  });
+  [crown, trunk, bed, leaf].forEach(m => scene.add(m));
+}
+function stage(title, note) {
+  const box = document.getElementById("v3d"), cv = document.getElementById("v3dc");
+  box.style.display = "block"; cv.innerHTML = "";
+  document.getElementById("v3dt").textContent = title;
+  document.getElementById("v3dn").textContent = note;
+  document.getElementById("v3dk").innerHTML = "";
+  const W = cv.clientWidth, H = cv.clientHeight;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(BG);
+  if (R) { R.dispose(); }
+  R = new THREE.WebGLRenderer({antialias: true}); R.setSize(W, H); R.setPixelRatio(devicePixelRatio); cv.appendChild(R.domElement);
+  return {scene, W, H, cv};
+}
+window.open3D = (T, which, id) => {
+  const {scene, W, H} = stage(`${id} · ${which === "ai" ? "AI + rules" : "rule-based plan"}`, T.note + " · drag to orbit, scroll to zoom");
+  const cam = new THREE.PerspectiveCamera(40, W / H, 1, 5000); cam.position.set(-180, 160, 220);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x999988, 1.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(-200, 300, 150); scene.add(sun);
+  const gnd = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshLambertMaterial({color: 0xe9e8e3})); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -0.05; scene.add(gnd);
+  T.context.forEach(b => scene.add(solid(b.r, b.h, 0xffffff, 0.92)));
+  T.site.forEach(rg => scene.add(solid(rg, 0, 0xcfe3b8, 1, 0.03)));
+  const LIFT = {existing_trees: .06, green_corridor: .065, trees: .06, community_garden: .07, playground: .07, plaza: .09, path: .1, car_road: .11, cycle_lane: .13};
+  T.ground.forEach(b => { if (GC[b.k]) scene.add(solid(b.r, 0, GC[b.k], 1, LIFT[b.k] || .05)); });
+  greenery(scene, T.ground);
+  (which === "ai" ? T.ai : T.plan).forEach(b => scene.add(solid(b.r, b.h, which === "ai" ? 0x6f7f87 : 0x3a3a38)));
+  const ctl = new OrbitControls(cam, R.domElement); ctl.update();
+  cancelAnimationFrame(anim); const loop = () => { anim = requestAnimationFrame(loop); R.render(scene, cam); }; loop();
+};
+// cluster space: every clustered site as a dot at its UMAP 3D position, coloured by cluster; click a dot to open the site
+window.openCluster3D = (pts, legend, onPick) => {
+  const {scene, W, H, cv} = stage("Cluster space · UMAP 3D", "each dot is a site, close dots are similar sites · drag to orbit · click a dot to open it");
+  document.getElementById("v3dk").innerHTML = legend;
+  const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length, cy = pts.reduce((a, p) => a + p.y, 0) / pts.length, cz = pts.reduce((a, p) => a + p.z, 0) / pts.length;
+  const pos = new Float32Array(pts.length * 3), col = new Float32Array(pts.length * 3), c = new THREE.Color();
+  pts.forEach((p, i) => { pos.set([p.x - cx, p.y - cy, p.z - cz], i * 3); c.set(p.c); col.set([c.r, c.g, c.b], i * 3); });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const dots = new THREE.Points(g, new THREE.PointsMaterial({size: .16, vertexColors: true}));
+  scene.add(dots);
+  const cam = new THREE.PerspectiveCamera(45, W / H, .01, 500); cam.position.set(9, 6, 11);
+  const ctl = new OrbitControls(cam, R.domElement); ctl.autoRotate = true; ctl.autoRotateSpeed = .6; ctl.update();
+  const ray = new THREE.Raycaster(); ray.params.Points.threshold = .12; const mv = new THREE.Vector2();
+  const pick = e => { const r = R.domElement.getBoundingClientRect(); mv.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(mv, cam); const hit = ray.intersectObject(dots)[0]; return hit ? pts[hit.index] : null; };
+  let down = null;
+  R.domElement.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; ctl.autoRotate = false; });
+  R.domElement.addEventListener("pointermove", e => { const p = pick(e); R.domElement.style.cursor = p ? "pointer" : "grab";
+    document.getElementById("v3dn").textContent = p ? `${p.id} · ${p.g}` : "each dot is a site, close dots are similar sites · drag to orbit · click a dot to open it"; });
+  R.domElement.addEventListener("pointerup", e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4) { const p = pick(e); if (p) { close3D(); onPick(p.id); } } down = null; });
+  cancelAnimationFrame(anim); const loop = () => { anim = requestAnimationFrame(loop); ctl.update(); R.render(scene, cam); }; loop();
+};
+function close3D() { document.getElementById("v3d").style.display = "none"; cancelAnimationFrame(anim); }
+document.getElementById("v3dx").onclick = close3D;
+</script>
+
+<script>
+{
+const D = window.PIPE, FE = D.sites.features, ALL = FE.map(f => f.properties.doc), $ = id => document.getElementById(id);
+const U = (D.combined && (D.combined.umap_hdbscan || D.combined)) || {groups: {}};
+const CIDS = Object.keys(U.groups || {});
+const gid = d => (d.groups || {}).umap;
+// funky palette (Flavour United): yellow #FBBA16 · green #00492C · light blue #9BCCD0 · red #E22028 · pink #E2B2B4 · navy #1E4380 · mint #B1D8B8 · orange #E04E26
+const PC = {y: "#FBBA16", g: "#00492C", b: "#9BCCD0", r: "#E22028", p: "#E2B2B4", n: "#1E4380", m: "#B1D8B8", o: "#E04E26", fig: "#1E4380",
+  lapis: "#1E4380", banana: "#FFF6E6", crimson: "#E22028"};
+const CLU = {P1: PC.r, P2: PC.g, P3: PC.y, P4: PC.b, P5: PC.p, P6: PC.n};
+const PAL = [PC.r, PC.g, PC.y, PC.b, PC.p, PC.n];
+const ccol = g => !g ? "#d9d4c6" : g === "outlier" ? PC.m : (CLU[g] || PAL[Math.max(0, CIDS.indexOf(g)) % PAL.length]);
+const cname = g => !g ? "not clustered" : g === "outlier" ? "outlier" : ((U.groups[g] || {}).name ? `${g} · ${U.groups[g].name}` : g);
+const row = (k, v) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+const gap = '<span class="mut">no data</span>';
+const fmt = v => v == null || v === "" ? gap : v;
+const pct = v => v == null ? gap : Math.round(v * 100) + " %";
+const DES = D.designs || {};
+// ---------- boundaries (6 Dec 2026, Ece): cadastre snap (p4g_parcels) + corrections by hand, kept in this browser ----------
+const BSRC = {cadastre: "cadastre parcels", parcel_open_ground: "parcel open ground (parcel − buildings)", detection: "AI outline", user: "drawn by hand"};
+const BCASE = {cadastre: "fits whole parcels", clipped: "part of a large parcel without buildings", part_of_parcel: "part of a parcel with buildings",
+  no_parcel: "outside parcels (public space / road)", on_buildings: "mostly on Catastro buildings"};
+let EDITS = {}; try { EDITS = JSON.parse(localStorage.getItem("cw_edits") || "{}") || {}; } catch (e) { EDITS = {}; }
+const saveEdits = () => { try { localStorage.setItem("cw_edits", JSON.stringify(EDITS)); } catch (e) {} };
+const ORIG = {}; FE.forEach(f => { const id = f.properties.doc.site_id; ORIG[id] = f.geometry; if (EDITS[id] && EDITS[id].geometry) f.geometry = EDITS[id].geometry; });
+const bOf = d => d.boundary || {};
+const statusOf = d => (EDITS[d.site_id] || {}).status || bOf(d).user_status || null;
+const bTag = d => { const st = statusOf(d); if (st) return "checked: " + st.replace("_", " ");
+  if ((EDITS[d.site_id] || {}).geometry || bOf(d).source === "user") return "drawn by hand";
+  return ({cadastre: "cadastre", parcel_open_ground: "parcel open ground"})[bOf(d).source] || (bOf(d).flag ? "AI outline · flagged" : "AI outline"); };
+const BCOL = {"cadastre": PC.lapis, "parcel open ground": PC.sky, "AI outline": PC.banana, "AI outline · flagged": PC.crimson, "drawn by hand": PC.fire,
+  "checked: vacant": PC.root, "checked: not vacant": "#a8a290", "checked: unsure": PC.fire};
+const areaOf = g => { let A = 0; const lat0 = 41.4 * Math.PI / 180;
+  (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).forEach(P => P.forEach((r, j) => { let a = 0;
+    for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
+    A += (j ? -1 : 1) * Math.abs(a / 2); })); return A * 111320 * Math.cos(lat0) * 110540; };
+let editing = null, editLayer = null, showDet = null;
+function boundaryCard(d) {
+  const id = d.site_id, b = bOf(d), e = EDITS[id] || {}, src = e.geometry ? "user" : (b.source || "detection"), st = statusOf(d);
+  if (showDet && showDet._sid !== id) { map.removeLayer(showDet); showDet = null; }
+  if (editing && editing !== id && editing !== "draw:" + id) stopEdit(false);
+  const opt = [["vacant", "vacant site"], ["not_vacant", "not vacant"], ["unsure", "unsure"]].map(([k, n]) => `<span class="tag ${st === k ? "on" : ""}" data-bs="${k}">${n}</span>`).join(" ");
+  const det = b.det || (src === "user" ? ORIG[id] : null);
+  const body = `<div style="width:100%">` + row("boundary from", BSRC[src] || src) + row("case", BCASE[b.case] || "—") +
+    row("area: AI outline → now", `${(b.area_detected_m2 || Math.round(areaOf(ORIG[id]))).toLocaleString()} → ${Math.round(areaOf(GEO[id])).toLocaleString()} m²`) +
+    (b.parcels ? row("parcels", b.parcels.split(";").join(", ")) : "") +
+    (b.flag && !st ? `<div style="color:#c62828;margin-top:6px">flag: this may not be a vacant site — check it on the photo</div>` : "") +
+    `<div class="mut" style="margin:10px 0 4px">what is it really? (corrects the flag by hand)</div>${opt}` +
+    `<div class="mut" style="margin:12px 0 4px">${editing === id ? "drag the corners · click a mid-point to add a corner · right-click a corner to delete it" : editing === "draw:" + id ? "click the corners on the map one by one · click the first corner again to close" : "boundary"}</div>` +
+    (editing === "draw:" + id ? `<span class="tag" id="bCancel">cancel</span> ` :
+    `<span class="tag ${editing === id ? "on" : ""}" id="bEdit">${editing === id ? "save the boundary" : "move corners"}</span> ` +
+    (editing === id ? `<span class="tag" id="bFewer">fewer corners</span> <span class="tag" id="bCancel">cancel</span> ` : `<span class="tag" id="bDraw">draw again by clicking corners</span> `)) +
+    (det ? `<span class="tag ${showDet ? "on" : ""}" id="bDet">show AI outline</span> <span class="tag" id="bUseDet">use AI outline</span> ` : "") +
+    (e.geometry || e.status ? `<span class="tag" id="bReset">undo my changes</span>` : "") +
+    `<div class="mut" style="margin:12px 0 4px">${Object.keys(EDITS).length} sites changed in this browser · download them and put the file in C:\\gis\\inputs to keep them</div><span class="tag" id="bDl">download my changes</span></div>`;
+  return card(8, "Boundary", "cadastre snap · corrections by hand", body, "", "wide static");
+}
+function wireBoundary(d) {
+  const id = d.site_id, b = bOf(d), det = b.det || ORIG[id];
+  document.querySelectorAll("[data-bs]").forEach(el => el.onclick = () => { const e = EDITS[id] || (EDITS[id] = {});
+    e.status = e.status === el.dataset.bs ? undefined : el.dataset.bs; if (!e.status) delete e.status; if (!e.status && !e.geometry) delete EDITS[id]; saveEdits(); paint(); sitePanel(id); });
+  if ($("bEdit")) $("bEdit").onclick = () => { if (editing === id) { const g = stopEdit(true); if (g) setGeom(id, g); } else { editTol = 8; startEdit(id); } };
+  if ($("bFewer")) $("bFewer").onclick = () => { stopEdit(false); editTol *= 2; startEdit(id); };
+  if ($("bDraw")) $("bDraw").onclick = () => redraw(id);
+  if ($("bCancel")) $("bCancel").onclick = () => { stopEdit(false); sitePanel(id); };
+  if ($("bDet")) $("bDet").onclick = () => { if (showDet) { map.removeLayer(showDet); showDet = null; }
+    else { showDet = L.geoJSON(det, {interactive: false, style: {color: "#c62828", weight: 1.6, dashArray: "5 4", fill: false}}).addTo(map); showDet._sid = id; } sitePanel(id); };
+  if ($("bUseDet")) $("bUseDet").onclick = () => { stopEdit(false); setGeom(id, det); };
+  if ($("bReset")) $("bReset").onclick = () => { stopEdit(false); delete EDITS[id]; saveEdits(); setGeom(id, ORIG[id], false); };
+  $("bDl").onclick = downloadEdits;
+}
+function setGeom(id, g, record = true) {
+  const f = FE.find(x => x.properties.doc.site_id === id); f.geometry = g; GEO[id] = g;
+  if (selLine) { map.removeLayer(selLine); selLine = null; }
+  outline[id] = L.geoJSON(f, {interactive: false, style: {color: "#111", weight: 2.2, fill: false}});
+  if (record) { (EDITS[id] = EDITS[id] || {}).geometry = g; saveEdits(); }
+  if (current && current.site_id === id) select(id, false);
+  paint(); sitePanel(id);
+}
+function startEdit(id) {
+  if (!L.PM) { $("bEdit").textContent = "editor did not load (internet?)"; return; }
+  if (selLine) { map.removeLayer(selLine); selLine = null; }
+  editTol = editTol || 8;
+  editLayer = L.geoJSON(simplifyGeo(GEO[id], editTol), {renderer: L.svg(), style: {color: "#A91314", weight: 2, fillColor: "#A91314", fillOpacity: .12}}).getLayers()[0];
+  editLayer.addTo(map); editLayer.pm.enable({allowSelfIntersection: false, snappable: true, snapDistance: 12});
+  editing = id; sitePanel(id);
+}
+let editTol = 8;                       // px on screen: the outline is simplified before editing (6 Dec, Ece: too many points)
+function simplifyGeo(g, tol) {
+  const ring = r => { const p = r.map(c => map.latLngToLayerPoint([c[1], c[0]]));
+    let s = L.LineUtil.simplify(p.slice(0, -1), tol); if (s.length < 3) s = p.slice(0, 3);
+    const o = s.map(q => { const ll = map.layerPointToLatLng(q); return [ll.lng, ll.lat]; }); o.push(o[0]); return o; };
+  const polys = (g.type === "Polygon" ? [g.coordinates] : g.coordinates).map(P => P.map(ring).filter((r, j) => j === 0 || r.length > 4));
+  return polys.length === 1 ? {type: "Polygon", coordinates: polys[0]} : {type: "MultiPolygon", coordinates: polys};
+}
+function redraw(id) {                  // draw the boundary again by clicking its corners (snaps to the old outline and the buildings)
+  if (!L.PM) return;
+  stopEdit(false); if (selLine) { map.removeLayer(selLine); selLine = null; }
+  editing = "draw:" + id; sitePanel(id);
+  map.pm.enableDraw("Polygon", {snappable: true, snapDistance: 14, allowSelfIntersection: false, templineStyle: {color: "#A91314"}, hintlineStyle: {color: "#A91314", dashArray: "4 4"}, pathOptions: {color: "#A91314", fillOpacity: .12}});
+  map.once("pm:create", ev => { const g = ev.layer.toGeoJSON().geometry; map.removeLayer(ev.layer); editing = null; setGeom(id, g); });
+}
+function stopEdit(save) {
+  if (editing && String(editing).startsWith("draw:")) { map.pm.disableDraw(); map.off("pm:create"); const id = editing.slice(5); editing = null;
+    if (current && current.site_id === id) select(id, false); return null; }
+  if (!editLayer) { editing = null; return null; }
+  const g = save ? editLayer.toGeoJSON().geometry : null, id = editing;
+  editLayer.pm.disable(); map.removeLayer(editLayer); editLayer = null; editing = null;
+  if (!save && current && current.site_id === id) select(id, false);
+  return g;
+}
+function downloadEdits() {
+  const out = {};
+  ALL.forEach(d => { const b = bOf(d); if (b.source === "user" || b.user_status) out[d.site_id] = {geometry: b.source === "user" ? ORIG[d.site_id] : null, status: b.user_status || null}; });
+  Object.entries(EDITS).forEach(([id, e]) => out[id] = {geometry: e.geometry || (out[id] || {}).geometry || null, status: e.status || (out[id] || {}).status || null});
+  const fc = {type: "FeatureCollection", features: Object.entries(out).map(([id, e]) => ({type: "Feature", geometry: e.geometry, properties: {site_id: id, status: e.status, saved: new Date().toISOString().slice(0, 10)}}))};
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(fc)], {type: "application/geo+json"}));
+  a.download = "boundary_edits_barcelona.geojson"; document.body.appendChild(a); a.click(); a.remove();
+}
+$("place").textContent = `${D.place} · ${ALL.length} AI detections`;
+$("ids").innerHTML = ALL.map(d => `<option value="${d.site_id}">`).join("");
+$("iNum").textContent = `${D.place}: ${ALL.length} AI detections · ${Object.keys(DES).length} design tests`;
+
+// ---------- what a site is (tags) ----------
+const zcode = d => { const z = ((d.core || {}).current_conditions || {}).zoning; const q = z && z.qualifications && z.qualifications[0]; return q ? q.code : null; };
+const ZG = c => !c ? "other" : c === "SV" ? "park" : c === "SE" ? "equipment" : /^SX/.test(c) ? "road" : /^R/.test(c) ? "housing" : /^M/.test(c) ? "22@ / mixed" : "other";
+const vac = d => ((d.core || {}).branch || {}).vacancy_degree;
+const TAGOF = {
+  zoning: d => ZG(zcode(d)),
+  cluster: d => gid(d) || "not clustered",
+  check: d => (d.validation && d.validation.truth) ? d.validation.truth.replace("_", " ") : "not checked",
+  design: d => DES[d.site_id] ? "with design" : "no design",
+  boundary: d => bTag(d),
+};
+const TAGS = {zoning: new Set(), cluster: new Set(), check: new Set(), design: new Set(), boundary: new Set()};
+// ---------- the funnel: how the sites were selected ----------
+const STEPS = [
+  ["All AI detections", d => true, "SegFormer (uvl_bcn) on ICGC 2025 images"],
+  ["AI is fairly sure", d => (d.detection.model_probability ?? 0) >= .65, "vacant probability ≥ 0.65"],
+  ["Large enough", d => d.geometry.area_m2 >= 1000, "≥ 1,000 m², from the hand check"],
+  ["Outside OSM active uses", d => (d.detection.osm_active_share ?? 0) < .5, "less than half in parks, pitches, roads"],
+  ["Open land", d => vac(d) === "open", "not partly built (branch rule)"],
+];
+let level = 2, colourBy = "cluster", current = null, DSEL = null;
+const passN = (d, n) => STEPS.slice(0, n + 1).every(s => s[1](d));
+const shown = d => passN(d, level) && Object.entries(TAGS).every(([k, S]) => !S.size || S.has(TAGOF[k](d)));
+
+// ---------- map ----------
+const map = L.map("map", {zoomSnap: .25, preferCanvas: true, zoomControl: false});
+map.setView([41.39, 2.17], 12);
+L.control.zoom({position: "bottomright"}).addTo(map);
+// light base map without an API key: ICGC grey topographic map; if its tiles fail, Esri light grey canvas
+const icgcGrey = L.tileLayer("https://geoserveis.icgc.cat/servei/catalunya/mapa-base/wmts/topografic-gris/MON3857NW/{z}/{x}/{y}.png",
+  {attribution: "Mapa base © ICGC", maxZoom: 20});
+const esriGrey = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+  {attribution: "Tiles © Esri", maxZoom: 20, maxNativeZoom: 16});
+let base = icgcGrey.addTo(map), tileErr = 0;
+icgcGrey.on("tileerror", () => { if (++tileErr === 6 && map.hasLayer(icgcGrey)) { map.removeLayer(icgcGrey); base = esriGrey.addTo(map); } });
+const ortho = L.tileLayer.wms("https://geoserveis.icgc.cat/servei/catalunya/orto-territorial/wms",
+  {layers: "ortofoto_color_vigent", format: "image/jpeg", attribution: "Ortofoto © ICGC", maxZoom: 20});
+document.querySelectorAll("[data-b]").forEach(b => b.onclick = () => {
+  const o = b.dataset.b === "ortho"; if (o) { map.removeLayer(base); ortho.addTo(map); } else { map.removeLayer(ortho); base.addTo(map); }
+  document.querySelectorAll("[data-b]").forEach(x => x.classList.toggle("on", x === b)); });
+if (D.area) L.geoJSON(D.area, {style: {color: "#111", weight: 1, dashArray: "4 4", fill: false}, interactive: false}).addTo(map);
+const SRC = {
+  osm: {name: "OSM active uses", layer: L.geoJSON(D.layers.osm_active, {interactive: false, style: {color: "#777", weight: .4, fillColor: "#9a9a9a", fillOpacity: .35}})},
+  cad: {name: "Catastro buildings", layer: L.geoJSON(D.layers.catastro_buildings, {interactive: false, style: f => ({color: "#111", weight: .4, fillColor: /declined|ruin/i.test(f.properties.condition || "") ? "#c62828" : "#444", fillOpacity: .6})})},
+};
+if (D.heat) SRC.heat = {name: "Surface temperature", layer: L.imageOverlay(D.heat.png, D.heat.bounds, {opacity: .7, interactive: false})};
+
+const outline = {}, pin = {};
+const pins = L.layerGroup().addTo(map);
+FE.forEach(f => {
+  const d = f.properties.doc;
+  const g = L.geoJSON(f, {interactive: false, style: {color: "#111", weight: 2.2, fill: false}});
+  outline[d.site_id] = g;
+  const m = L.circleMarker(g.getBounds().getCenter(), {radius: 4, weight: 1, color: "#fff", fillOpacity: 1});
+  m.bindTooltip(d.site_id, {className: "tip", direction: "top", offset: [0, -5]});
+  m.on("click", () => showSite(d.site_id));
+  m._d = d; pin[d.site_id] = m; pins.addLayer(m);
+});
+const mix = (a, b, x) => { const h = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), A = h(a), B = h(b);
+  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * x).toString(16).padStart(2, "0")).join(""); };
+const heatCol = t => { if (t == null) return "#cfccc0"; const x = Math.max(0, Math.min(1, (t + 4) / 8));
+  return x < .5 ? mix(PC.n, "#FFF6E6", x * 2) : mix("#FFF6E6", PC.r, (x - .5) * 2); };
+const ZCOL = {park: PC.g, equipment: PC.n, "22@ / mixed": PC.r, housing: PC.y, road: PC.b, other: PC.p};
+function colOf(d) {
+  if (colourBy === "cluster") return ccol(gid(d));
+  if (colourBy === "check") { const t = (d.validation || {}).truth; return t === "vacant" ? PC.g : t === "not_vacant" ? PC.r : t === "unsure" ? PC.y : PC.m; }
+  if (colourBy === "heat") return heatCol(d.detection.surface_temperature_vs_surroundings_c);
+  if (colourBy === "zoning") return ZCOL[TAGOF.zoning(d)];
+  if (colourBy === "boundary") return BCOL[bTag(d)] || "#111";
+  return "#111";
+}
+function paint() {
+  Object.values(pin).forEach(m => {
+    const d = m._d, s = shown(d), sel = current && current.site_id === d.site_id, des = !!DES[d.site_id];
+    m.setStyle(s ? {radius: sel ? 7 : des ? 5.5 : 4, fillColor: colOf(d), fillOpacity: 1, color: PC.fig, weight: sel ? 2.4 : des ? 2 : .7, opacity: sel || des ? 1 : .55}
+                 : {radius: 2, fillColor: "#b9b8b2", fillOpacity: .55, color: "#fff", weight: 0, opacity: 0});
+    if (DSEL && d.site_id === DSEL) m.setStyle({opacity: 0, fillOpacity: 0});
+  });
+  drawLegend();
+}
+function drawLegend() {
+  let h = "";
+  if (colourBy === "cluster") h = CIDS.map(g => `<div class="lg"><i style="background:${ccol(g)}"></i>${cname(g)}</div>`).join("") + `<div class="lg"><i style="background:${ccol("outlier")}"></i>outlier</div><div class="lg"><i style="background:${ccol(null)}"></i>not clustered</div>`;
+  if (colourBy === "check") h = [["vacant", PC.g], ["not vacant", PC.r], ["unsure", PC.y], ["not checked", PC.m]].map(([n, c]) => `<div class="lg"><i style="background:${c}"></i>hand check: ${n}</div>`).join("");
+  if (colourBy === "heat") h = `<div class="lg"><i style="background:${heatCol(-4)}"></i>4 °C cooler than its ring</div><div class="lg"><i style="background:${heatCol(0)}"></i>same</div><div class="lg"><i style="background:${heatCol(4)}"></i>4 °C warmer</div>`;
+  if (colourBy === "boundary") h = Object.entries(BCOL).map(([n, c]) => `<div class="lg"><i style="background:${c}"></i>${n}</div>`).join("");
+  if (colourBy === "zoning") h = Object.entries(ZCOL).map(([n, c]) => `<div class="lg"><i style="background:${c}"></i>${n}</div>`).join("");
+  h += `<div class="lg mut" style="margin-top:4px"><i style="background:#fff;border:1.5px solid #111"></i>site with a design test</div>`;
+  $("legend").innerHTML = h;
+}
+let selLine = null;
+function select(id, fly = true) {
+  if (selLine) map.removeLayer(selLine);
+  selLine = id ? outline[id].addTo(map) : null;
+  if (id && fly) map.flyToBounds(outline[id].getBounds(), {maxZoom: 18, paddingTopLeft: [60, 70], paddingBottomRight: [500, 60], duration: .9});
+}
+
+// ---------- curtain menu ----------
+let tabNow = null, pinned = false, closeT = null;
+const RENDER = {filters: filtersPanel, site: () => current ? sitePanel(current.site_id) : ($("panel").innerHTML = '<div class="k">Site</div><div class="mut">Click a pin on the map, or type a site id in the search box.</div>'),
+  clusters: clustersPanel, designs: () => DSEL ? designPanel(DSEL) : designsList()};
+function placeCurtain(t) {           // hang the curtain under the menu word it belongs to
+  const b = document.querySelector(`#bar nav button[data-t="${t}"]`); if (!b) return;
+  const r = b.getBoundingClientRect(), W = 440;
+  $("curtain").style.right = "auto"; $("curtain").style.left = Math.max(8, Math.min(innerWidth - W - 8, r.right - W + 24)) + "px";
+}
+function openTab(t, pinIt = false) {
+  clearTimeout(closeT);
+  if (tabNow !== t || !$("curtain").classList.contains("open")) { tabNow = t; RENDER[t](); $("curtain").scrollTop = 0; }
+  $("curtain").classList.add("open"); pinned = true; $("deck").classList.add("dock");
+  document.querySelectorAll("#deck .dk").forEach(el => el.classList.toggle("act", el.dataset.dk === t));
+  document.querySelectorAll("#bar nav button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+}
+function closeCurtain() { $("curtain").classList.remove("open"); pinned = false; drawDeck(); $("deck").classList.remove("dock"); document.querySelectorAll("#bar nav button").forEach(b => b.classList.remove("on")); }
+const later = () => { if (!pinned) closeT = setTimeout(closeCurtain, 380); };
+document.querySelectorAll("#bar nav button").forEach(b => {
+  b.onclick = () => { if (pinned && tabNow === b.dataset.t) closeCurtain(); else openTab(b.dataset.t, true); };
+});
+$("curtain").onclick = () => { pinned = true; };
+$("pin").onclick = e => { e.stopPropagation(); closeCurtain(); };
+
+// ---------- little drawings for the cards (site shapes, plans) ----------
+const GEO = {}; FE.forEach(f => GEO[f.properties.doc.site_id] = f.geometry);
+function polysOf(g) { if (!g) return []; if (g.type === "Polygon") return [g.coordinates]; if (g.type === "MultiPolygon") return g.coordinates;
+  if (g.type === "GeometryCollection") return g.geometries.flatMap(polysOf); return []; }
+function svgOf(items, frame, w = 200, h = 150, pad = 10) {
+  const all = (frame || items).flatMap(it => polysOf(it.g)).flat(2); if (!all.length) return "";
+  const k = Math.cos(all[0][1] * Math.PI / 180);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  all.forEach(([x, y]) => { x *= k; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+  const s = Math.min((w - 2 * pad) / (x1 - x0 || 1), (h - 2 * pad) / (y1 - y0 || 1)), ox = (w - (x1 - x0) * s) / 2, oy = (h - (y1 - y0) * s) / 2;
+  const P = ([x, y]) => `${(ox + (x * k - x0) * s).toFixed(1)},${(oy + (y1 - y) * s).toFixed(1)}`;
+  const path = it => polysOf(it.g).map(pl => pl.map(r => "M" + r.map(P).join("L") + "Z").join("")).join("");
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">` +
+    items.map(it => `<path d="${path(it)}" fill="${it.f || "none"}" stroke="${it.s || "none"}" stroke-width="${it.sw || 0}" fill-rule="evenodd"/>`).join("") + `</svg>`;
+}
+const shapeSvg = (id, col = "#111") => svgOf([{g: GEO[id], f: col, s: col, sw: .5}]);
+const card = (no, title, sub, im, attrs = "", cls = "") =>
+  `<div class="cd ${cls}" ${attrs}><div class="im">${im}</div><div class="cap m"><span class="mut">(${String(no).padStart(2, "0")})</span> ${title}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+const strip = (head, right, cards) => `<div class="sh m"><span>${head}</span><span>${right || ""}</span></div><div class="strip">${cards}</div>`;
+
+// ---------- filters: funnel + tags ----------
+function filtersPanel() {
+  const n = ALL.filter(shown), ha = n.reduce((a, d) => a + d.geometry.area_m2, 0) / 1e4;
+  const cnt = STEPS.map((_, i) => ALL.filter(d => passN(d, i)).length);
+  const lab = ALL.filter(d => d.validation && d.validation.truth !== "unsure"), keep = lab.filter(shown), kv = keep.filter(d => d.validation.truth === "vacant");
+  let c = card(0, "On the map", `${ha.toFixed(0)} ha · hand check: ${keep.length ? Math.round(100 * kv.length / keep.length) : 0} % really vacant`,
+    `<div style="text-align:center"><div class="num">${n.length}</div><div class="m mut">of ${ALL.length}</div></div>`, "", "static on");
+  STEPS.forEach(([name, , rule], i) => {
+    c += card(i + 1, name, rule, `<div style="width:100%"><div class="num">${cnt[i]}</div><div class="b4"><i style="width:${cnt[i] / cnt[0] * 100}%"></i></div></div>`,
+      `data-st="${i}"`, i === level ? "on" : i > level ? "off" : "");
+  });
+  let h = strip("Selection · click a step", `${n.length} sites`, c);
+  const groups = [["zoning", "Zoning"], ["cluster", "Cluster"], ["check", "Hand check"], ["design", "Design test"], ["boundary", "Boundary"]];
+  let t = "";
+  groups.forEach(([k, lab_], j) => {
+    const vals = [...new Set(ALL.map(TAGOF[k]))].sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
+    t += card(j + 1, lab_, TAGS[k].size ? [...TAGS[k]].join(", ") : "all", vals.map(v => `<span class="tag ${TAGS[k].has(v) ? "on" : ""}" data-tg="${k}" data-v="${v}">${k === "cluster" ? `<i style="background:${ccol(v === "not clustered" ? null : v)}"></i>` : ""}${v}</span>`).join(""), "", "wide static");
+  });
+  t += card(groups.length + 1, "Colour the pins by", "", [["cluster", "cluster"], ["zoning", "zoning"], ["check", "hand check"], ["heat", "heat vs surroundings"], ["boundary", "boundary"]]
+    .map(([k, n_]) => `<span class="tag ${colourBy === k ? "on" : ""}" data-cb="${k}">${n_}</span>`).join(""), "", "wide static");
+  t += card(groups.length + 2, "Background layers", "to look at, does not filter", Object.entries(SRC).map(([k, s]) => `<span class="tag ${map.hasLayer(s.layer) ? "on" : ""}" data-src="${k}">${s.name}</span>`).join(""), "", "wide static");
+  h += strip("Tags · combine freely", "", t);
+  $("panel").innerHTML = h;
+  document.querySelectorAll("[data-st]").forEach(el => el.onclick = () => { level = +el.dataset.st; paint(); filtersPanel(); });
+  document.querySelectorAll("[data-tg]").forEach(el => el.onclick = () => { const S = TAGS[el.dataset.tg], v = el.dataset.v; S.has(v) ? S.delete(v) : S.add(v); paint(); filtersPanel(); });
+  document.querySelectorAll("[data-cb]").forEach(el => el.onclick = () => { colourBy = el.dataset.cb; paint(); filtersPanel(); });
+  document.querySelectorAll("[data-src]").forEach(el => el.onclick = () => { const l = SRC[el.dataset.src].layer; map.hasLayer(l) ? map.removeLayer(l) : l.addTo(map); filtersPanel(); });
+}
+
+// ---------- site ----------
+const LC = {trees_shrubs: ["trees / shrubs", "#2e6b30"], grass_herbaceous: ["grass", "#8fd16a"], bare_earth: ["bare earth", "#c9a06a"],
+            water: ["water", "#2f6db5"], impervious_surface: ["paved", "#9a9a9a"], buildings: ["buildings", "#d64532"]};
+function barx(parts) {
+  return `<div style="width:100%"><div class="barx">${parts.filter(p => p[1] > 0).map(([n, v, c]) => `<div title="${n} ${Math.round(v)} %" style="width:${v}%;background:${c}"></div>`).join("")}</div>
+    <div class="keys">${parts.filter(p => p[1] >= 1).map(([n, v, c]) => `<span><i style="background:${c}"></i>${n} ${Math.round(v)} %</span>`).join("")}</div></div>`;
+}
+function showSite(id, fly = true) {
+  const d = ALL.find(x => x.site_id === id); if (!d) return;
+  if (DSEL && DSEL !== id) leaveDesign();
+  current = d; select(id, fly); paint(); openTab("site", true); sitePanel(id);
+}
+function sitePanel(id) {
+  const d = current, de = d.detection, core = d.core || {}, cc = core.current_conditions || {}, st = core.site || {}, g = gid(d);
+  const tags = `<span class="tag static"><i style="background:${ccol(g)}"></i>${cname(g)}</span>` + (vac(d) ? `<span class="tag static">${vac(d).replace("_", " ")}</span>` : "") +
+    `<span class="tag static">zoning: ${TAGOF.zoning(d)}</span>` + (d.validation ? `<span class="tag static">hand check: ${TAGOF.check(d)}</span>` : "") +
+    (de.possible_empty_building ? `<span class="tag static" style="border-color:#c62828;color:#c62828">possible empty building</span>` : "");
+  let c = card(1, d.site_id, `${d.geometry.area_m2.toLocaleString()} m²${st.parcel_shape ? " · " + st.parcel_shape : ""}`, shapeSvg(id, ccol(g)), "", "static on");
+  c += card(2, "What it is", "", tags, "", "wide static");
+  if (cc.land_cover_pct) c += card(3, "Ground", "AI land cover · ICGC 2025", barx(Object.entries(LC).map(([k, [n, cl]]) => [n, cc.land_cover_pct[k] || 0, cl])), "", "wide static");
+  const z = cc.zoning;
+  c += card(4, "Zoning (MUC)", "", `<div style="width:100%">${z && z.qualifications && z.qualifications.length ? z.qualifications.slice(0, 3).map(q => row(`${q.code} <span class="mut">${(q.description || "").slice(0, 34)}</span>`, Math.round(Math.min(q.share, 1) * 100) + " %")).join("") : gap}</div>`, "", "wide static");
+  const cn = st.connectivity || {}, sv = st.services_400m || {};
+  c += card(5, "Around the site", "", `<div style="width:100%">` + row("bus stop", fmt(cn.nearest_bus_stop_m != null ? cn.nearest_bus_stop_m + " m" : null)) + row("metro", fmt(cn.nearest_rail_metro_m != null ? cn.nearest_rail_metro_m + " m" : null)) +
+    row("within 400 m", Object.entries(sv).filter(([k, v]) => v).map(([k, v]) => `${v} ${k.replace("_", " ")}`).join(" · ") || "—") + `</div>`, "", "wide static");
+  c += card(6, "Evidence", "", `<div style="width:100%">` + row("AI vacant probability", fmt(de.model_probability)) + row("under Catastro buildings", pct(de.building_share_catastro)) + row("OSM active use", pct(de.osm_active_share)) +
+    row("surface temperature", de.surface_temperature_c == null ? gap : `${de.surface_temperature_c} °C (${(de.surface_temperature_vs_surroundings_c ?? 0) > 0 ? "+" : ""}${de.surface_temperature_vs_surroundings_c ?? "—"} vs ring)`) + `</div>`, "", "wide static");
+  if (DES[id]) c += card(7, "Open the design test →", DES[id].zoning.name, planSvg(id, DES[id], null), `id="opendes"`, "");
+  c += boundaryCard(d);
+  $("panel").innerHTML = strip(`Site · ${d.site_id}`, "", c);
+  wireBoundary(d);
+  if ($("opendes")) $("opendes").onclick = () => openDesign(id);
+}
+
+// ---------- clusters ----------
+function clustersPanel() {
+  const S = TAGS.cluster;
+  let c = "";
+  CIDS.forEach((g, i) => {
+    const mem = ALL.filter(d => gid(d) === g), typ = ((U.groups[g] || {}).typical_sites || []).filter(id => GEO[id]).concat(mem.map(d => d.site_id)).filter((v, j, a) => a.indexOf(v) === j).slice(0, 6);
+    c += card(i + 1, cname(g), `${mem.length} sites`, `<div class="mini">${typ.map(id => `<div>${shapeSvg(id, ccol(g))}</div>`).join("")}</div>`, `data-g="${g}"`, S.has(g) ? "on" : S.size ? "off" : "");
+  });
+  c += card(CIDS.length + 1, "Cluster space · 3D", "UMAP: close dots = similar sites", `<div class="num">3D</div>`, `id="c3d"`);
+  if (S.size) c += card(CIDS.length + 2, "Show all clusters", "", `<div class="num">∗</div>`, `id="cAll"`);
+  $("panel").innerHTML = strip(`${CIDS.length} clusters · ${U.outliers_pct ?? "—"} % outliers`, "click one to show only it", c);
+  document.querySelectorAll("[data-g]").forEach(el => el.onclick = () => {
+    const g = el.dataset.g, was = S.has(g); S.clear(); if (!was) S.add(g); paint(); clustersPanel();
+    if (!was) { const b = L.latLngBounds(ALL.filter(d => gid(d) === g && shown(d)).map(d => pin[d.site_id].getLatLng())); if (b.isValid()) map.flyToBounds(b, {paddingTopLeft: [40, 60], paddingBottomRight: [490, 40], duration: .8}); }
+  });
+  if ($("cAll")) $("cAll").onclick = () => { S.clear(); paint(); clustersPanel(); };
+  $("c3d").onclick = () => {
+    const E = D.embed || {}, pts = ALL.filter(d => E[d.site_id] && gid(d)).map(d => ({id: d.site_id, g: cname(gid(d)), c: ccol(gid(d)), x: E[d.site_id][0], y: E[d.site_id][1], z: E[d.site_id][2]}));
+    if (!pts.length || !window.openCluster3D) return;
+    const lg = CIDS.map(g => `<div class="lg"><i style="background:${ccol(g)}"></i>${cname(g)}</div>`).join("") + `<div class="lg"><i style="background:${ccol("outlier")}"></i>outlier</div>`;
+    window.openCluster3D(pts, lg, id => showSite(id));
+  };
+}
+
+// ---------- designs: step by step ----------
+const DCOL = {existing_trees: "#3f7d3a", green_corridor: "#a9d18e", car_road: "#7b7b78", cycle_lane: "#1f9e8f", path: "#cfc8b8", plaza: "#e6d9b8", open_space: "#dfe9cf", equipment_open_space: "#dfe9cf", lawn_meadow: "#dfe9cf",
+  trees: "#7fb069", playground: "#f2c14e", community_garden: "#b5838d", building: "#3a3a38", pavilion: "#3a3a38"};
+const HCOL = {low: "#9a9a96", medium: "#6a6a66", high: "#3a3a38"};
+const STEPL = [   // order = drawing order, bottom to top
+  ["ground", "Open space and uses", ["open_space", "equipment_open_space", "lawn_meadow", "trees", "community_garden", "playground"], "#dfe9cf"],
+  ["etrees", "Existing trees (kept)", ["existing_trees"], "#3f7d3a"],
+  ["corr", "Green corridors", ["green_corridor"], "#a9d18e"],
+  ["ped", "Pedestrian paths and plaza", ["path", "plaza"], "#cfc8b8"],
+  ["car", "Car roads", ["car_road"], "#7b7b78"],
+  ["cyc", "Cycle lanes", ["cycle_lane"], "#1f9e8f"],
+  ["bld", "Buildings", ["building", "pavilion"], "#3a3a38"],
+  ["shade", "Shade · 21 June, 16:00", [], "#1b2a33"],
+  ["ai", "AI + rules (instead of the buildings)", [], "#6a6a66"],
+];
+function shadeGeo(DS, opt) { const o = DS.massing && DS.massing.options && DS.massing.options[opt - 1]; return o && o.shade ? o.shade : null; }
+let ON = new Set(), OPT = 1, dGroup = L.layerGroup().addTo(map);
+function bldGeo(DS, opt) { const o = DS.massing && DS.massing.options && DS.massing.options[opt - 1]; return o && o.geo ? o.geo : null; }
+function planSvg(id, DS, only, opt = 1, ai = false) {
+  const frame = [{g: GEO[id]}], it = [{g: GEO[id], f: "#f3f2ee", s: "#111", sw: .8}];
+  const want = only ? STEPL.find(s => s[0] === only)[2] : STEPL.flatMap(s => s[2]);
+  DS.plan.features.filter(f => want.includes(f.properties.layer) && !(["building", "pavilion"].includes(f.properties.layer) && bldGeo(DS, opt)))
+    .forEach(f => it.push({g: f.geometry, f: DCOL[f.properties.layer] || "#ccc"}));
+  if ((!only || only === "bld") && bldGeo(DS, opt)) bldGeo(DS, opt).features.forEach(f => it.push({g: f.geometry, f: DCOL.building}));
+  if (ai && DS.ai && DS.ai.ruled) DS.ai.ruled.features.forEach(f => it.push({g: f.geometry, f: HCOL[f.properties.height_class] || "#6a6a66"}));
+  it.push({g: GEO[id], s: "#111", sw: .8});
+  return svgOf(it, frame);
+}
+function openDesign(id) {
+  DSEL = id; ON = new Set(); OPT = 1; current = ALL.find(x => x.site_id === id) || current;
+  select(id, true); paint(); drawDesign(); openTab("designs", true); designPanel(id);
+}
+function leaveDesign() { DSEL = null; ON = new Set(); dGroup.clearLayers(); paint(); }
+function tipOf(p) { return [p.layer ? p.layer.replace(/_/g, " ") : "AI building", p.role || "", p.use ? p.use.replace(/_/g, " ") : "", p.type || "", p.floors ? p.floors + " floors" : "", p.width_m ? p.width_m + " m wide" : ""].filter(Boolean).join(" · "); }
+function drawDesign() {
+  dGroup.clearLayers();
+  const DS = DES[DSEL]; if (!DS) return;
+  for (const [k, , layers] of STEPL) {
+    if (!ON.has(k)) continue;
+    if (k === "shade") {
+      if (shadeGeo(DS, OPT)) dGroup.addLayer(L.geoJSON(shadeGeo(DS, OPT), {interactive: false, style: {stroke: false, fillColor: "#1b2a33", fillOpacity: .32}}));
+      continue;
+    }
+    if (k === "ai") {
+      if (DS.ai && DS.ai.ruled) dGroup.addLayer(L.geoJSON(DS.ai.ruled, {style: f => ({color: "#fff", weight: .6, fillColor: HCOL[f.properties.height_class] || "#6a6a66", fillOpacity: .95}), onEachFeature: (f, l) => l.bindTooltip(tipOf(f.properties), {className: "tip", sticky: true})}));
+      continue;
+    }
+    if (k === "bld" && ON.has("ai")) continue;
+    const fc = k === "bld" && bldGeo(DS, OPT) ? bldGeo(DS, OPT) : DS.plan;
+    dGroup.addLayer(L.geoJSON(fc, {filter: f => layers.includes(f.properties.layer),
+      style: f => ({color: "#fff", weight: .5, fillColor: DCOL[f.properties.layer] || "#ccc", fillOpacity: k === "ground" ? .85 : .97}),
+      onEachFeature: (f, l) => l.bindTooltip(tipOf(f.properties), {className: "tip", sticky: true})}));
+  }
+  if (selLine && selLine.bringToFront) selLine.bringToFront();
+}
+function designsList() {
+  const ids = Object.keys(DES).sort();
+  const c = ids.map((id, i) => card(i + 1, id, `${DES[id].zoning.code} · ${DES[id].programme.map(p => p.use.replace(/_/g, " ")).join(", ")}`, planSvg(id, DES[id], null), `data-ds="${id}"`)).join("");
+  $("panel").innerHTML = strip(`${ids.length} design tests`, "click one, then add its layers one by one", c);
+  document.querySelectorAll("[data-ds]").forEach(el => el.onclick = () => openDesign(el.dataset.ds));
+  const b = L.latLngBounds(ids.filter(id => pin[id]).map(id => pin[id].getLatLng())); if (b.isValid() && !DSEL) map.flyToBounds(b, {paddingTopLeft: [60, 60], paddingBottomRight: [500, 60], duration: .8});
+}
+function designPanel(id) {
+  const DS = DES[id], has = k => k === "shade" ? !!shadeGeo(DS, OPT) : k === "ai" ? !!(DS.ai && DS.ai.ruled) : DS.plan.features.some(f => STEPL.find(s => s[0] === k)[2].includes(f.properties.layer));
+  const ck = c => `${c.building_occupation_pct} % / ${c.limit_occupation_pct} · FAR ${c.floor_area_ratio}${c.limit_far != null ? " / " + c.limit_far : ""} · ${c.max_height_m} / ${c.limit_height_m} m ${c.all_ok ? '<span class="ok">✓</span>' : '<span class="no">✗</span>'}`;
+  let c = "";
+  STEPL.forEach(([k, name], i) => {
+    const ok = has(k), on = ON.has(k);
+    const sh = k === "shade" && ok ? DS.massing.options[OPT - 1].shade_share : null;
+    c += card(i + 1, name + (sh != null ? ` · ${Math.round(sh * 100)} % of paths` : ""), ok ? (on ? "on · click to remove" : "click to add") : (k === "shade" ? "only on sites with buildings" : "none on this site"), planSvg(id, DS, k === "ai" ? "ground" : k === "shade" ? "bld" : k, OPT, k === "ai"), `data-l="${k}"`, (on ? "on " : "") + (ok ? "" : "off"));
+    if (k === "bld" && ok && DS.massing && DS.massing.options)
+      DS.massing.options.forEach(o => { c += card(`${i + 1}.${o.rank}`, `Option ${o.rank} · ${o.total.toFixed(2)}`, o.types.join(", "), planSvg(id, DS, "bld", o.rank), `data-op="${o.rank}"`, OPT === o.rank && ON.has("bld") ? "on" : ""); });
+  });
+  let x = card("✓", "Rules check", "occupation · FAR · height", `<div style="width:100%">` + row("rule-based plan", ck(DS.checks)) +
+    (DS.ai ? DS.ai.runs.map(r => row(`AI ${r.image.replace(".png", "").replace("ai_", "")}`, ck(r.checks)) + (r.ruled_checks ? row("&nbsp;+ rules", ck(r.ruled_checks)) : "")).join("") : "") + `</div>`, "", "wide static");
+  const O = DS.massing && DS.massing.options && DS.massing.options[OPT - 1];
+  if (O && O.scores) {
+    const N = {C1: "space defined by buildings", C2: "enclosure h:w", C3: "fronts face public space", C4: "building depth", C5: "distance between buildings", C6: "height fits context",
+      C7: "compactness (Rueda)", C8: "built vs stay space", C9: "permeable soil", C10: "trees and green links", C11: "open space overlooked", C12: "active edges", C13: "shade on paths, 21 Jun 16:00"};
+    x += card("C", `Option ${OPT} · scores`, `${DS.massing.valid} of ${DS.massing.candidates} generated options were legal`, `<div class="sc">` +
+      Object.entries(O.scores).map(([cc, v]) => `<span>${cc} ${N[cc] || ""}</span><span class="b"><i style="width:${v * 100}%"></i></span><span class="m">${v.toFixed(2)}</span>`).join("") + `</div>`, "", "wide static");
+  }
+  x += card("→", "Tools", "", `<div class="tags"><span class="tag" id="lAll">add all</span><span class="tag" id="lNone">clear</span>` +
+    (DS.three ? `<span class="tag" data-3d="plan">3D · plan</span>` + (DS.three.ai ? `<span class="tag" data-3d="ai">3D · AI + rules</span>` : "") : "") +
+    (DS.massing ? `<a class="tag" href="${DS.massing.figure}" target="_blank">3 options figure ↗</a>` : "") + (DS.figure ? `<a class="tag" href="${DS.figure}" target="_blank">AI comparison ↗</a>` : "") +
+    `<span class="tag" id="dBack">← all designs</span></div>`, "", "wide static");
+  $("panel").innerHTML = `<div class="dtop"><span class="tag" id="dBackTop">← all design sites</span></div>` + strip(`Design test · ${id} · ${DS.zoning.name}`, `programme: ${DS.programme.map(p => p.use.replace(/_/g, " ")).join(", ")}`, c) + strip("Check and tools", "", x);
+  document.querySelectorAll("[data-l]").forEach(el => el.onclick = () => { const k = el.dataset.l; if (!has(k)) return; ON.has(k) ? ON.delete(k) : ON.add(k); drawDesign(); designPanel(id); });
+  document.querySelectorAll("[data-op]").forEach(el => el.onclick = () => { OPT = +el.dataset.op; ON.add("bld"); ON.delete("ai"); drawDesign(); designPanel(id); });
+  $("lAll").onclick = () => { STEPL.forEach(([k]) => { if (k !== "ai" && has(k)) ON.add(k); }); drawDesign(); designPanel(id); };
+  $("lNone").onclick = () => { ON.clear(); drawDesign(); designPanel(id); };
+  $("dBack").onclick = $("dBackTop").onclick = () => { leaveDesign(); select(null); designsList(); $("curtain").scrollTop = 0; };
+  document.querySelectorAll("[data-3d]").forEach(b => b.onclick = () => window.open3D && window.open3D(DS.three, b.dataset["3d"], id));
+}
+// ---------- the deck: four heading cards over the map ----------
+function drawDeck() {
+  const firstDes = Object.keys(DES).find(id => DES[id].massing) || Object.keys(DES)[0];
+  const cnt = STEPS.map((_, i) => ALL.filter(d => passN(d, i)).length);
+  const funnel = `<div style="width:100%">${cnt.map((c, i) => `<div style="height:9px;margin:5px auto;background:${i === level ? "#111" : "#b9b8b2"};width:${c / cnt[0] * 100}%"></div>`).join("")}</div>`;
+  const reps = CIDS.map(g => { const ty = ((U.groups[g] || {}).typical_sites || []).find(id => GEO[id]) || (ALL.find(d => gid(d) === g) || {}).site_id; return ty ? `<div>${shapeSvg(ty, ccol(g))}</div>` : ""; }).join("");
+  const sid = current ? current.site_id : (firstDes || ALL[0].site_id);
+  const items = [
+    ["filters", "Filters", `${ALL.filter(shown).length} of ${ALL.length} sites`, funnel],
+    ["site", "Site", current ? current.site_id : "click a pin", shapeSvg(sid, current ? ccol(gid(current)) : "#111")],
+    ["clusters", "Clusters", `${CIDS.length} kinds of vacant land`, `<div class="mini">${reps}</div>`],
+    ["designs", "Designs", `${Object.keys(DES).length} design tests`, firstDes ? planSvg(firstDes, DES[firstDes], null) : ""],
+  ];
+  // a photo per heading if img/deck_<name>.jpg exists, otherwise the drawing
+  $("deck").innerHTML = items.map(([t, n, s, im], i) => `<div class="dk" data-dk="${t}"><div class="im photo" data-fallback="${i}"><img src="img/deck_${t}_f.png" alt=""></div>` +
+    `<span class="cap m">(0${i + 1}) ${n}</span><span class="sub">${s}</span></div>`).join("");
+  document.querySelectorAll("#deck .im img").forEach(img => img.onerror = () => { const box = img.parentNode; box.classList.remove("photo"); box.innerHTML = items[+box.dataset.fallback][3]; });
+  document.querySelectorAll("[data-dk]").forEach(el => el.onclick = () => {
+    if (el.dataset.dk === "designs" && DSEL && tabNow === "designs" && $("curtain").classList.contains("open")) { leaveDesign(); select(null); designsList(); return; }
+    if (tabNow === el.dataset.dk && $("curtain").classList.contains("open")) { closeCurtain(); return; }
+    openTab(el.dataset.dk, true); $("deck").classList.add("fold"); });
+  $("deck").onmouseleave = () => $("deck").classList.remove("fold");
+}
+drawDeck();
+// mouse wheel scrolls the card strips sideways
+document.addEventListener("wheel", e => { const s = e.target.closest && e.target.closest(".strip"); if (s && Math.abs(e.deltaY) > Math.abs(e.deltaX) && s.scrollWidth > s.clientWidth) { s.scrollLeft += e.deltaY; e.preventDefault(); } }, {passive: false});
+
+// ---------- search, keys ----------
+$("search").onchange = e => { const id = e.target.value.trim().toUpperCase().replace(/^D_/, "D_"); if (ALL.find(x => x.site_id === id)) showSite(id); };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "Escape") { if ($("v3d").style.display === "block") { $("v3dx").click(); return; } closeCurtain(); current = null; if (DSEL) leaveDesign(); select(null); paint(); }
+});
+
+// ---------- intro: the earth, then the city ----------
+let G = null;
+const startView = () => ({lat: 28, lng: 8, altitude: 2.4});
+function buildGlobe() {
+  if (!window.Globe) return null;
+  const g = Globe()($("globe"))
+    .backgroundColor("rgba(0,0,0,0)").showAtmosphere(true).atmosphereColor("#E2B2B4").atmosphereAltitude(.22)
+    .width(innerWidth).height(innerHeight);
+  g.controls().autoRotate = true; g.controls().autoRotateSpeed = .45; g.pointOfView(startView());
+  try { const mt = g.globeMaterial(); mt.color.set("#9BCCD0"); if (mt.emissive) mt.emissive.set("#3d6f86"); mt.shininess = 0; } catch (e) {}
+  const LAND = ["#00492C", "#E22028", "#FBBA16", "#E2B2B4", "#1E4380", "#E04E26", "#B1D8B8"];
+  fetch("https://raw.githubusercontent.com/vasturiano/globe.gl/master/example/datasets/ne_110m_admin_0_countries.geojson")
+    .then(r => r.json()).then(geo => g.polygonsData(geo.features.filter(f => f.properties.ISO_A2 !== "AQ"))
+      .polygonAltitude(f => f.properties.ISO_A2 === "ES" ? .03 : .008)
+      .polygonCapColor(f => f.properties.ISO_A2 === "ES" ? "#E22028" : LAND[(f.properties.MAPCOLOR7 || 0) % LAND.length])
+      .polygonSideColor(() => "rgba(30,67,128,.35)").polygonStrokeColor(() => "#1E4380"))
+    .catch(() => g.globeImageUrl("https://unpkg.com/three-globe/example/img/earth-day.jpg"));
+  addEventListener("resize", () => g.width(innerWidth).height(innerHeight));
+  return g;
+}
+const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+function enterMap(animate = true) {
+  map.invalidateSize();
+  const b = L.latLngBounds(ALL.filter(shown).map(d => pin[d.site_id].getLatLng()));
+  const opt = {paddingTopLeft: [30, 300], paddingBottomRight: [30, 30]};
+  if (!animate) { map.fitBounds(b, {...opt, animate: false}); $("intro").classList.add("gone"); return; }
+  // start far out over Barcelona and really zoom in (a map zoom, not a picture getting smaller)
+  const z = map.getBoundsZoom(b, false, L.point(60, 330));
+  map.setView(b.getCenter(), Math.max(4, z - 4), {animate: false});
+  $("intro").classList.add("gone");
+  requestAnimationFrame(() => requestAnimationFrame(() => $("map").classList.remove("arrive")));
+  setTimeout(() => map.flyToBounds(b, {...opt, duration: 2.2, easeLinearity: .15}), 120);
+}
+function teleport() {             // the earth turns to Barcelona, a white burst, and the city comes into focus
+  if (!G) { enterMap(false); return; }
+  $("map").classList.add("arrive");
+  G.controls().autoRotate = false;
+  G.pointOfView({lat: 41.39, lng: 2.17, altitude: 1.05}, 1500);
+  setTimeout(() => { $("intro").classList.add("go"); setTimeout(() => enterMap(true), 900); }, 1450);
+}
+$("iSearch").onsubmit = e => {
+  e.preventDefault(); const q = norm($("iq").value); if (!q) return;
+  if ("barcelona".startsWith(q) || q.startsWith("barc") || q === "bcn") { $("iMsg").textContent = ""; teleport(); }
+  else $("iMsg").textContent = `No data for “${$("iq").value}” yet · try Barcelona`;
+};
+$("back").onclick = () => {
+  if ($("v3d").style.display === "block") { $("v3dx").click(); return; }      // (Back) first leaves a 3D view, then the map
+  if (DSEL && tabNow === "designs") { leaveDesign(); select(null); openTab("designs", true); designsList(); return; }   // ... a design goes back to the list of design sites
+  closeCurtain(); $("intro").classList.remove("gone", "go");
+  if (G) { G.pointOfView(startView(), 1200); G.controls().autoRotate = true; }
+  $("iq").value = ""; setTimeout(() => $("iq").focus(), 300);
+};
+paint();
+if (location.hash === "#map") enterMap(false);
+else { G = buildGlobe(); setTimeout(() => $("iq").focus(), 400); }
+}
+</script>
+</body>
+</html>
