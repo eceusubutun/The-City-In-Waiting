@@ -330,6 +330,41 @@ const areaOf = g => { let A = 0; const lat0 = 41.4 * Math.PI / 180;
     for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
     A += (j ? -1 : 1) * Math.abs(a / 2); })); return A * 111320 * Math.cos(lat0) * 110540; };
 let editing = null, editLayer = null, showDet = null;
+// ---------- neighbourhood reading (7 Dec 2026, p4h_neighbourhood): evidence only, no scores ----------
+const NBCAT = {death_memory: ["death / memory", "#250001"], children_education: ["children", "#FFB607"], care_health: ["care", "#7DA3C9"],
+  worship: ["worship", "#590004"], heritage: ["heritage", "#A91314"], public_life: ["public life", "#236092"], green_water: ["green / water", "#5b8c3a"],
+  heavy_infrastructure: ["infrastructure", "#6a6a66"], transport_nodes: ["transport", "#111"], former_use: ["former use", "#c62828"]};
+const kindName = k => (k || "").split("=").pop().replace(/_/g, " ");
+const vs = (v, c, u = "") => v == null ? gap : `${typeof v === "number" ? v.toLocaleString() : v}${u}` + (c != null ? ` <span class="mut">city ${typeof c === "number" ? c.toLocaleString() : c}${u}</span>` : "");
+function nbCards(d) {
+  const N = (d.core || {}).neighbourhood; if (!N) return "";
+  const C = D.city_nb || {}, P = N.people_400m || {}, W = N.walking || {}, F = N.fabric || {}, T = N.trees || {};
+  let c = "";
+  const adj = (N.adjacent || []).filter(a => a.distance_m > 0 || a.category !== "public_life" || !(N.on_site || []).some(o => o.name === a.name));
+  c += card(9, "Next to the site · 50 m", "what a design cannot ignore · OSM", `<div style="width:100%">` +
+    (adj.length ? adj.map(a => row(`<i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${(NBCAT[a.category] || [, "#999"])[1]};margin-right:6px"></i>${kindName(a.kind)}${a.name ? ` <span class="mut">${a.name}</span>` : ""}`, `${a.distance_m} m ${a.side || ""}`)).join("") : `<span class="mut">nothing listed within 50 m</span>`) +
+    ((N.on_site || []).length ? `<div class="mut" style="margin:8px 0 2px">on the site itself (OSM, maybe a former use)</div>` + N.on_site.map(o => row(kindName(o.kind) + (o.name ? ` <span class="mut">${o.name}</span>` : ""), o.share_of_site_pct != null ? o.share_of_site_pct + " % of site" : "")).join("") : "") + `</div>`, "", "wide static");
+  if (P.population) c += card(10, `People · 400 m`, `${N.barri || ""}${N.district ? " · " + N.district : ""} · padró 2026, census sections`, `<div style="width:100%">` +
+    row("residents", vs(P.population)) + row("per ha", vs(P.density_per_ha)) +
+    row("age 0–14", vs(P.age_0_14_pct, C.age_0_14_pct, " %")) + row("age 65+", vs(P.age_65_plus_pct, C.age_65_plus_pct, " %")) + row("age 80+", vs(P.age_80_plus_pct, C.age_80_plus_pct, " %")) +
+    row("income / person", vs(P.income_per_person_eur, C.income_per_person_eur, " €")) +
+    row("nationality code 3 <span class='mut'>(non-EU?)</span>", vs((P.nationality_pct_by_code || {})["3"], (C.nationality_pct_by_code || {})["3"], " %")) +
+    row("1-person households", vs((P.household_size_pct_by_code || {})["1"], (C.household_size_pct_by_code || {})["1"], " %")) + `</div>`, "", "wide static");
+  const res = (F.use_share_pct || {})["1_residential"];
+  c += card(11, "Built fabric · 200 m", "Catastro", `<div style="width:100%">` + row("built over", vs(F.built_share_pct, null, " %")) + row("residential", vs(res, null, " %")) +
+    row("dwellings / ha", vs(F.dwellings_per_ha)) + row("median building year", vs(F.building_year_median)) + `</div>`, "", "wide static");
+  const cn = W.connector || {}, r8 = W.reachable_800m || {};
+  c += card(12, "Walking", "street network, not straight lines", `<div style="width:100%">` +
+    (W.street_access_30m === false ? `<span class="mut">no street within 30 m</span>` :
+    row("reach in 400 / 800 m", W.reach_400m_ratio == null ? gap : `${Math.round(W.reach_400m_ratio * 100)} / ${Math.round(W.reach_800m_ratio * 100)} % <span class="mut">of an open grid</span>`) +
+    (cn.max_detour_saved_m != null ? row("a path across would save", `${cn.max_detour_saved_m} m <span class="mut">(${cn.straight_m} m straight vs ${cn.network_m ?? "> 3000"} m walked)</span>`) : "") +
+    row("within 10 min walk", Object.entries(r8).map(([k, v]) => `${v} ${(NBCAT[k] || [k])[0]}`).join(" · ") || "—") +
+    row("climate shelter", N.shelter_m != null ? N.shelter_m + " m" : gap)) + `</div>`, "", "wide static");
+  if (T.n_trees != null) c += card(13, "Trees · 200 m", `${T.n_trees} trees · ${T.n_species || 0} species · Open Data BCN`, `<div style="width:100%">` +
+    Object.entries(T.top || {}).map(([k, v]) => row(`<i>${k}</i>`, v)).join("") + `</div>`, "", "wide static");
+  if (N.timeline) c += card(14, "1945 → today", "ICGC orthophotos · click to enlarge", `<a href="${N.timeline}" target="_blank"><img src="${N.timeline}" style="width:100%;display:block"></a>`, "", "wide static");
+  return c;
+}
 function boundaryCard(d) {
   const id = d.site_id, b = bOf(d), e = EDITS[id] || {}, src = e.geometry ? "user" : (b.source || "detection"), st = statusOf(d);
   if (showDet && showDet._sid !== id) { map.removeLayer(showDet); showDet = null; }
@@ -614,6 +649,7 @@ function sitePanel(id) {
   c += card(6, "Evidence", "", `<div style="width:100%">` + row("AI vacant probability", fmt(de.model_probability)) + row("under Catastro buildings", pct(de.building_share_catastro)) + row("OSM active use", pct(de.osm_active_share)) +
     row("surface temperature", de.surface_temperature_c == null ? gap : `${de.surface_temperature_c} °C (${(de.surface_temperature_vs_surroundings_c ?? 0) > 0 ? "+" : ""}${de.surface_temperature_vs_surroundings_c ?? "—"} vs ring)`) + `</div>`, "", "wide static");
   if (DES[id]) c += card(7, "Open the design test →", DES[id].zoning.name, planSvg(id, DES[id], null), `id="opendes"`, "");
+  c += nbCards(d);
   c += boundaryCard(d);
   $("panel").innerHTML = strip(`Site · ${d.site_id}`, "", c);
   wireBoundary(d);
