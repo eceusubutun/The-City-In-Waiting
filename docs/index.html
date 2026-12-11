@@ -87,6 +87,7 @@ input.q{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-s
 #sv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#sv .svt{position:absolute;left:24px;top:20px;background:rgba(17,17,17,.78);color:#fff;padding:8px 12px;font-size:12px}
 #sv .svc{position:absolute;right:24px;top:20px;display:flex;gap:8px}#sv .svc span{background:rgba(17,17,17,.78);color:#fff;padding:8px 12px;cursor:pointer;font-size:12px}#sv .svc span:hover{background:#e5352b}
 #sv .svh{position:absolute;left:24px;bottom:18px;color:#fff;font-size:11px;opacity:.75;text-shadow:0 1px 3px #000}
+.vsteps{margin:0;padding-left:20px;width:100%;font-size:12px;line-height:1.45}.vsteps li{margin-bottom:9px}.vsteps b{display:block;font-weight:400;text-transform:uppercase;font-size:11px;margin-bottom:2px}.vsteps span{display:block}.vsteps span.out{color:var(--mut);text-decoration:line-through;text-decoration-color:#e5352b}
 
 .cd.wide .im,.cd.wide:hover .im{height:auto;max-height:240px;align-items:flex-start;justify-content:flex-start;flex-wrap:wrap;gap:5px;align-content:flex-start;overflow-y:auto;background:#f2f2f2}
 .mini{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;gap:4px;width:100%;height:100%}
@@ -460,7 +461,9 @@ function vLayersUI(id) {
   const gs = VGRP.filter(([g]) => d.f.some(f => vGrpOf(f.properties.move) === g) || d.t.some(t => vGrpOf(t[3]) === g));
   let c = gs.map(([g, name], i) => card(i + 1, name, st.on.has(g) ? "on · click to remove" : "click to add", vSvg(d, [g]), `data-vl="${g}"`, st.on.has(g) ? "on" : "")).join("");
   c += card("→", "Tools", "", `<div class="tags"><span class="tag" id="vAll">add all</span><span class="tag" id="vNone">clear</span><span class="tag" id="vBig">schematic plan, large ⤢</span></div>`, "", "wide static");
-  box.innerHTML = strip(`${st.s} · ${p.parti || ""} ${KNAME[p.parti] || ""} · layers`, p.concept || "", c);
+  box.innerHTML = strip(`${st.s} · ${p.parti || ""} ${KNAME[p.parti] || ""} · layers`, p.concept || "", c) +
+    (p.steps ? strip(`${st.s} · how this plan was made`, "used · <s>left out</s>", `<ol class="vsteps">${p.steps.map(([t, u, x]) =>
+      `<li><b class="m">${t}</b>${u.map(a => `<span>${a}</span>`).join("")}${x.map(a => `<span class="out">${a}</span>`).join("")}</li>`).join("")}</ol>`) : "");
   box.querySelectorAll("[data-vl]").forEach(el => el.onclick = () => { const g = el.dataset.vl; st.on.has(g) ? st.on.delete(g) : st.on.add(g); vLayersUI(id); vDraw(id); });
   $("vAll").onclick = () => { VGRP.forEach(([g]) => st.on.add(g)); vLayersUI(id); vDraw(id); };
   $("vNone").onclick = () => { st.on.clear(); vLayersUI(id); vDraw(id); };
