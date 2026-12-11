@@ -78,6 +78,16 @@ input.q{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-s
 .num{font:800 30px/1 Archivo,sans-serif;letter-spacing:-.5px}
 .b4{height:4px;background:#d6d6d6;margin-top:10px}.b4 i{display:block;height:4px;background:var(--ink)}
 .cd.wide{width:100%}
+.vw{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}.vwf{display:block;color:inherit;cursor:pointer}.vwf .vim{position:relative;background:#f2f2f2}.vwf img{width:100%;display:block}.vwf:hover img{opacity:.85}.vwf.on .vim{outline:2px solid var(--ink);outline-offset:-2px}.vwf.on .m{text-decoration:underline;text-underline-offset:3px}.vwf .m{display:block;margin-top:5px}.vwf .sub{display:block;font-size:11.5px;color:var(--mut)}
+.vbig{position:absolute;right:4px;top:4px;background:#fff;border:1px solid #111;font-size:13px;line-height:1;padding:3px 5px;cursor:zoom-in}.vbig:hover{background:#111;color:#fff}
+#lbx{position:fixed;inset:0;background:rgba(10,10,10,.88);z-index:9999;display:none;align-items:center;justify-content:center}#lbx .lbb{max-width:94vw;max-height:94vh;display:flex;flex-direction:column}#lbx img{max-width:94vw;max-height:86vh;object-fit:contain;background:#fff}#lbx .lbc{display:flex;justify-content:space-between;gap:20px;color:#fff;margin-top:8px;font-size:13px}#lbx .lbc span span,#lbx a{color:#fff;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#peg{position:fixed;left:18px;bottom:44px;z-index:1200;display:none;flex-direction:column;align-items:center;gap:1px;background:#fff;border:1.5px solid #111;padding:6px 9px 4px;cursor:grab;user-select:none;font-size:10px;box-shadow:0 2px 6px rgba(0,0,0,.18)}#peg:hover svg{transform:translateY(-2px)}#peg svg{transition:transform .15s}#peg.lift svg{opacity:.25}#peg.no{background:#fbebeb}
+.pegd{position:fixed;z-index:10000;pointer-events:none;transform:rotate(-14deg);transform-origin:50% 100%;filter:drop-shadow(3px 6px 4px rgba(0,0,0,.35))}
+#sv{position:fixed;inset:0;z-index:10001;background:#000;display:none;opacity:0;transform:scale(.06);transition:transform .45s cubic-bezier(.2,.7,.2,1),opacity .35s ease}#sv.open{opacity:1;transform:scale(1)}
+#sv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#sv .svt{position:absolute;left:24px;top:20px;background:rgba(17,17,17,.78);color:#fff;padding:8px 12px;font-size:12px}
+#sv .svc{position:absolute;right:24px;top:20px;display:flex;gap:8px}#sv .svc span{background:rgba(17,17,17,.78);color:#fff;padding:8px 12px;cursor:pointer;font-size:12px}#sv .svc span:hover{background:#e5352b}
+#sv .svh{position:absolute;left:24px;bottom:18px;color:#fff;font-size:11px;opacity:.75;text-shadow:0 1px 3px #000}
+
 .cd.wide .im,.cd.wide:hover .im{height:auto;max-height:240px;align-items:flex-start;justify-content:flex-start;flex-wrap:wrap;gap:5px;align-content:flex-start;overflow-y:auto;background:#f2f2f2}
 .mini{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;gap:4px;width:100%;height:100%}
 .mini div{min-height:0}
@@ -173,6 +183,7 @@ a{color:var(--ink)}
 <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.min.js"></script>
 <script src="https://unpkg.com/globe.gl@2"></script>
 <script src="data.js"></script>
+<script src="img/views/views.js"></script>
 <script type="importmap">
 {"imports": {"three": "https://unpkg.com/three@0.160.0/build/three.module.js",
              "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"}}
@@ -311,6 +322,215 @@ const gap = '<span class="mut">no data</span>';
 const fmt = v => v == null || v === "" ? gap : v;
 const pct = v => v == null ? gap : Math.round(v * 100) + " %";
 const DES = D.designs || {};
+const VIEWS = window.VIEWS || {}; window.VDES = window.VDES || {};
+const KNAME = {"K-1": "perimeter walk", "K-2": "corner-to-corner crossings", "K-3": "axis aimed at a target", "K-4": "building completes the edge + passage", "K-5": "three-part inner garden", "K-6": "green corridor", "K-7": "clearing in a tree mass", "K-8": "trace of the former use", "K-9": "water line"};
+// 11 Dec 2026 (Ece) v2: a scenario's design goes ON THE MAP with its layers (one card per layer, as in the earlier test);
+// a masterplan render goes on the map; eye-level views open from a figure dragged onto a camera point; old test hidden
+const VGRP = [["open", "Open space", ["open_space", "threshold"]], ["prog", "Programme rooms", ["garden", "play", "sport", "water", "planting", "programme"]],
+  ["paths", "Paths", ["path"]], ["groves", "Groves", ["grove"]], ["rows", "Tree rows", ["tree_row"]], ["spec", "Single trees", ["specimen", "node"]],
+  ["bld", "Buildings", ["building"]], ["str", "Pergolas, pavilions, kiosks", ["structure"]]];
+const VCOL = {open_space: "#cfe3a6", threshold: "#f1d6b0", garden: "#b7d98b", play: "#f0c27a", sport: "#9cc3e0", water: "#8fc7e8", planting: "#a9cf7d", programme: "#e9d39a",
+  path: "#d9c7a0", grove: "#5f9a48", tree_row: "#6a9a4a", specimen: "#3f7a2f", node: "#e8dcc0", building: "#3e464e", structure: "#f0a830"};
+const vGroup = L.layerGroup(); let VPANE = false, LBX = null, VCAMS = []; const VST = {};
+const vThumb = (id, fb) => VIEWS[id] && VIEWS[id].thumb ? `<img src="${VIEWS[id].thumb}" alt="" style="max-width:100%;max-height:100%;object-fit:contain">` : fb;
+const vGrpOf = mv => (VGRP.find(g => g[2].includes(mv)) || ["open"])[0];
+const vTree = g => ["groves", "rows", "spec"].includes(g);
+let vR = null, vRT = null;
+function vOn() {
+  if (typeof map === "undefined") return false;
+  if (!VPANE) { map.createPane("vplan").style.zIndex = 450; map.createPane("vtop").style.zIndex = 640; vR = L.svg({pane: "vplan"}); vRT = L.svg({pane: "vtop"}); VPANE = true; }
+  if (!map.hasLayer(vGroup)) vGroup.addTo(map);
+  return true;
+}
+function vClear() { vGroup.clearLayers(); VCAMS = []; const pg = document.getElementById("peg"); if (pg) pg.style.display = "none"; }
+function vLoad(id, S, cb) {
+  const k = id + "/" + S; if (VDES[k]) return cb(VDES[k]);
+  const sc = document.createElement("script"); sc.src = `img/views/${id}/design_${S}.js`;
+  sc.onload = () => cb(VDES[k] || null); sc.onerror = () => cb(null); document.head.appendChild(sc);
+}
+const vTip = p => [p.label || (p.move || "").replace(/_/g, " "), p.type, p.floors ? p.floors + " floors" : "", p.species].filter(Boolean).join(" · ");
+function vDraw(id) {
+  if (!vOn()) return;
+  vGroup.clearLayers(); VCAMS = [];
+  const st = VST[id], V = VIEWS[id];
+  if (st.mode === "plan") {
+    const p = V.plan.find(x => x.s === st.s);
+    if (p && p.bounds) L.imageOverlay(p.map, p.bounds, {opacity: .97, interactive: false, pane: "vplan"}).addTo(vGroup);
+  }
+  if (st.mode === "design") {
+    const d = VDES[id + "/" + st.s];
+    if (d) {
+      VGRP.forEach(([g]) => {
+        if (!st.on.has(g)) return;
+        d.f.filter(f => vGrpOf(f.properties.move) === g).forEach(f => L.geoJSON(f, {renderer: vR, pane: "vplan",
+          style: {color: ["bld", "str"].includes(g) ? "#111" : "#6d6a5f", weight: ["bld", "str"].includes(g) ? 1 : .4, opacity: .8,
+                  fillColor: VCOL[f.properties.move] || "#cccccc", fillOpacity: vTree(g) ? .4 : .95}}).bindTooltip(vTip(f.properties), {sticky: true}).addTo(vGroup));
+        d.t.filter(t => vGrpOf(t[3]) === g).forEach(t => L.circle([t[0], t[1]], {radius: t[2], renderer: vR, pane: "vplan", color: "#2f5f22", weight: .6, fillColor: "#4f8a3a", fillOpacity: .78, interactive: false}).addTo(vGroup));
+      });
+      if (d.ring) L.polygon(d.ring, {renderer: vR, pane: "vplan", fill: false, color: "#111", weight: 2, interactive: false}).addTo(vGroup);
+    }
+  }
+  (V.cams || []).forEach((c, i) => {
+    // v0.3 (Ece: "smaller and more elegant"): a thin red view wedge and a small red dot with a white ring
+    L.polygon(vCone(c), {renderer: vRT, pane: "vtop", color: "#e5352b", weight: .8, opacity: .55, fillColor: "#e5352b", fillOpacity: .12, interactive: false}).addTo(vGroup);
+    VCAMS.push(L.circleMarker(c.pos, {renderer: vRT, pane: "vtop", radius: 4, color: "#fff", weight: 1.5, fillColor: "#e5352b", fillOpacity: 1})
+      .bindTooltip(`${c.s} · eye level from ${c.entry || "the entry"}`, {className: "tip", direction: "top", offset: [0, -4]})
+      .on("click", e => vOpenCam(id, i, e.containerPoint)).addTo(vGroup));
+  });
+  const pg = document.getElementById("peg"); if (pg) pg.style.display = (V.cams || []).length ? "flex" : "none";
+}
+function vCone(c, r = 16, half = 22) {
+  const [la, lo] = c.pos, k = 111320, kl = k * Math.cos(la * Math.PI / 180);
+  const b = Math.atan2((c.target[1] - lo) * kl, (c.target[0] - la) * k), pts = [[la, lo]];
+  for (let a = -half; a <= half; a += 8) { const t = b + a * Math.PI / 180; pts.push([la + r * Math.cos(t) / k, lo + r * Math.sin(t) / kl]); }
+  return pts;
+}
+// v0.3 (Ece): as in a street-level viewer - the map flies down to the point, then the view grows from it to full screen
+function vOpenCam(id, i, pt) {
+  const c = VIEWS[id].cams[i];
+  const r = document.getElementById("map").getBoundingClientRect();
+  map.flyTo(c.pos, Math.max(map.getZoom(), 19), {duration: .7});
+  setTimeout(() => {
+    const p = map.latLngToContainerPoint(c.pos);
+    svOpen(id, c, r.left + p.x, r.top + p.y);
+  }, 720);
+}
+let SV = null;
+function svOpen(id, c, x, y) {
+  let el = document.getElementById("sv");
+  if (!el) {
+    el = document.createElement("div"); el.id = "sv";
+    el.innerHTML = `<img id="svImg" alt=""><div class="svt m"><b id="svT"></b><span id="svS"></span></div>` +
+      `<div class="svc m"><span id="svP">‹</span><span id="svN">›</span><span id="svX">back to the map ×</span></div><div class="svh m">← → other renders · esc back to the map</div>`;
+    document.body.appendChild(el);
+    $("svP").onclick = () => svGo(-1); $("svN").onclick = () => svGo(1); $("svX").onclick = svClose;
+    document.addEventListener("keydown", e => { if (!SV) return; if (e.key === "Escape") svClose(); if (e.key === "ArrowLeft") svGo(-1); if (e.key === "ArrowRight") svGo(1); });
+  }
+  SV = {id, c, i: 0};
+  el.style.transformOrigin = `${x}px ${y}px`;
+  el.classList.remove("open"); el.style.display = "block"; void el.offsetWidth; el.classList.add("open");
+  svGo(0);
+}
+function svGo(d) {
+  const n = SV.c.imgs.length; SV.i = (SV.i + d + n) % n;
+  $("svImg").src = SV.c.imgs[SV.i];
+  $("svT").textContent = `${SV.id} · ${SV.c.s} · eye level from ${SV.c.entry || "the entry"}`;
+  $("svS").textContent = ` · render ${SV.i + 1} of ${n} (AI, draft)`;
+  $("svP").style.visibility = $("svN").style.visibility = n > 1 ? "visible" : "hidden";
+}
+function svClose() { const el = document.getElementById("sv"); if (!el) return; el.classList.remove("open"); setTimeout(() => { el.style.display = "none"; }, 380); SV = null; }
+function lbOpen(items, i) {
+  LBX = {items, i};
+  let el = document.getElementById("lbx");
+  if (!el) {
+    el = document.createElement("div"); el.id = "lbx";
+    el.innerHTML = `<div class="lbb"><img id="lbImg" alt=""><div class="lbc m"><span id="lbT"></span><span><a id="lbNew" target="_blank">open in a new window ↗</a> &nbsp; <span id="lbP">‹ prev</span> &nbsp; <span id="lbN">next ›</span> &nbsp; <span id="lbX">close ×</span></span></div></div>`;
+    document.body.appendChild(el);
+    el.onclick = e => { if (e.target === el) lbClose(); };
+    $("lbP").onclick = () => lbGo(-1); $("lbN").onclick = () => lbGo(1); $("lbX").onclick = lbClose;
+    document.addEventListener("keydown", e => { if (!LBX) return; if (e.key === "Escape") lbClose(); if (e.key === "ArrowLeft") lbGo(-1); if (e.key === "ArrowRight") lbGo(1); });
+  }
+  LBX.i = i; el.style.display = "flex"; lbGo(0);
+}
+function lbGo(d) { const n = LBX.items.length; LBX.i = (LBX.i + d + n) % n; const it = LBX.items[LBX.i]; $("lbImg").src = it.src; $("lbT").textContent = it.t; $("lbNew").href = it.src; $("lbP").style.visibility = $("lbN").style.visibility = n > 1 ? "visible" : "hidden"; }
+function lbClose() { const el = document.getElementById("lbx"); if (el) el.style.display = "none"; LBX = null; }
+// a small drawing of one layer group (cards, as in the earlier step-by-step test)
+function vSvg(d, gs, W = 220, H = 150) {
+  let b = [1e9, 1e9, -1e9, -1e9];
+  const add = (lo, la) => { b = [Math.min(b[0], lo), Math.min(b[1], la), Math.max(b[2], lo), Math.max(b[3], la)]; };
+  if (d.ring) d.ring.forEach(([la, lo]) => add(lo, la));
+  else d.f.forEach(f => JSON.stringify(f.geometry.coordinates).replace(/\[(-?[\d.]+),(-?[\d.]+)\]/g, (m, lo, la) => { add(+lo, +la); return m; }));
+  const kx = Math.cos(b[1] * Math.PI / 180), sw = (b[2] - b[0]) * kx, sh = b[3] - b[1], s = Math.min((W - 12) / sw, (H - 12) / sh);
+  const ox = (W - sw * s) / 2, oy = (H - sh * s) / 2;
+  const P = (lo, la) => `${(ox + (lo - b[0]) * kx * s).toFixed(1)},${(oy + (b[3] - la) * s).toFixed(1)}`;
+  let h = "";
+  d.f.forEach(f => {
+    const g = vGrpOf(f.properties.move); if (!gs.includes(g)) return;
+    const G = f.geometry, polys = G.type === "Polygon" ? [G.coordinates] : G.type === "MultiPolygon" ? G.coordinates : [];
+    polys.forEach(pg => { h += `<path d="${pg.map(r => "M" + r.map(([lo, la]) => P(lo, la)).join("L") + "Z").join("")}" fill="${VCOL[f.properties.move] || "#ccc"}" fill-opacity="${vTree(g) ? .5 : 1}" fill-rule="evenodd" stroke="${["bld", "str"].includes(g) ? "#111" : "none"}" stroke-width=".6"/>`; });
+  });
+  d.t.forEach(t => { if (!gs.includes(vGrpOf(t[3]))) return; const [x, y] = P(t[1], t[0]).split(","); h += `<circle cx="${x}" cy="${y}" r="${Math.max(1, t[2] / 111320 * s).toFixed(1)}" fill="#4f8a3a" fill-opacity=".85"/>`; });
+  if (d.ring) h += `<path d="M${d.ring.map(([la, lo]) => P(lo, la)).join("L")}Z" fill="none" stroke="#111" stroke-width="1"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%">${h}</svg>`;
+}
+function vLayersUI(id) {
+  const st = VST[id], d = VDES[id + "/" + st.s], box = document.getElementById("vLayers"); if (!box) return;
+  if (!d) { box.innerHTML = `<div class="mut" style="padding:6px 0">the layers of ${st.s} are not exported yet</div>`; return; }
+  const p = VIEWS[id].schematic.find(x => x.s === st.s) || {};
+  const gs = VGRP.filter(([g]) => d.f.some(f => vGrpOf(f.properties.move) === g) || d.t.some(t => vGrpOf(t[3]) === g));
+  let c = gs.map(([g, name], i) => card(i + 1, name, st.on.has(g) ? "on · click to remove" : "click to add", vSvg(d, [g]), `data-vl="${g}"`, st.on.has(g) ? "on" : "")).join("");
+  c += card("→", "Tools", "", `<div class="tags"><span class="tag" id="vAll">add all</span><span class="tag" id="vNone">clear</span><span class="tag" id="vBig">schematic plan, large ⤢</span></div>`, "", "wide static");
+  box.innerHTML = strip(`${st.s} · ${p.parti || ""} ${KNAME[p.parti] || ""} · layers`, p.concept || "", c);
+  box.querySelectorAll("[data-vl]").forEach(el => el.onclick = () => { const g = el.dataset.vl; st.on.has(g) ? st.on.delete(g) : st.on.add(g); vLayersUI(id); vDraw(id); });
+  $("vAll").onclick = () => { VGRP.forEach(([g]) => st.on.add(g)); vLayersUI(id); vDraw(id); };
+  $("vNone").onclick = () => { st.on.clear(); vLayersUI(id); vDraw(id); };
+  $("vBig").onclick = () => { const k = VIEWS[id].schematic.findIndex(x => x.s === st.s); vLb(id, "schematic", k); };
+}
+function vLb(id, g, k) {
+  const V = VIEWS[id], names = {schematic: "schematic plan", plan: "masterplan render", eye: "eye level"};
+  lbOpen(V[g].map(p => ({src: p.img, t: `${id} · ${p.s}${p.parti ? " · " + p.parti + " " + (KNAME[p.parti] || "") : ""} · ${names[g]}`})), k);
+}
+function vPanel(id) {
+  const V = VIEWS[id]; if (!V) return "";
+  const st = VST[id] || (VST[id] = {mode: "design", s: (V.schematic[0] || {}).s, on: new Set(VGRP.map(g => g[0]))});
+  const pz = s => (V.schematic.find(x => x.s === s) || {}).parti;
+  const big = (g, k) => `<span class="vbig" data-lbz="${g}" data-k="${k}" title="enlarge">⤢</span>`;
+  const fig = (g, k, attr, on, t, sub) => `<div class="vwf${on ? " on" : ""}" ${attr}><div class="vim"><img src="${V[g][k].img}" alt="" loading="lazy">${big(g, k)}</div><span class="m">${t}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</div>`;
+  let h = strip(`Designs · ${id} · ${V.schematic.length} scenarios`, "click one: it goes on the map, with its layers below",
+    `<div class="vw">${V.schematic.map((p, k) => fig("schematic", k, `data-vs="${p.s}"`, st.mode === "design" && st.s === p.s, `${p.s} · ${p.parti || ""} ${KNAME[p.parti] || ""}`, `shade ${p.shade} % · ${p.trees} trees${p.mf ? ` · ${p.mf} open check` : ""}`)).join("")}</div>`);
+  h += `<div id="vLayers"></div>`;
+  if (V.plan.length) h += strip("Masterplan render", "click one: it goes on the map",
+    `<div class="vw">${V.plan.map((p, k) => fig("plan", k, `data-vpl="${p.s}"`, st.mode === "plan" && st.s === p.s, `${p.s} · ${pz(p.s) || ""} ${KNAME[pz(p.s)] || ""}`)).join("")}</div>` +
+    `<div class="tags" style="margin-top:8px"><span class="tag${st.mode === "off" ? " on" : ""}" id="vOff">nothing on the map</span></div>`);
+  if (V.eye.length) h += strip("Eye level", "drag the figure (bottom left of the map) onto a blue point, or click a point",
+    `<div class="vw">${V.eye.map((p, k) => fig("eye", k, `data-ve="${k}"`, false, `${p.s} · view from ${((V.cams || []).find(c => c.cam === p.cam) || {}).entry || "the entry"}`)).join("")}</div>`);
+  return h;
+}
+function vBind(id) {
+  const V = VIEWS[id], st = VST[id]; if (!V || !st) return;
+  document.querySelectorAll("[data-lbz]").forEach(el => el.onclick = e => { e.stopPropagation(); vLb(id, el.dataset.lbz, +el.dataset.k); });
+  document.querySelectorAll("[data-vs]").forEach(el => el.onclick = () => { st.mode = "design"; st.s = el.dataset.vs; designPanel(id); });
+  document.querySelectorAll("[data-vpl]").forEach(el => el.onclick = () => { st.mode = "plan"; st.s = el.dataset.vpl; designPanel(id); });
+  document.querySelectorAll("[data-ve]").forEach(el => el.onclick = () => vLb(id, "eye", +el.dataset.ve));
+  if ($("vOff")) $("vOff").onclick = () => { st.mode = "off"; designPanel(id); };
+  if (st.mode === "design") vLoad(id, st.s, () => { vLayersUI(id); vDraw(id); });
+  else vDraw(id);
+}
+// the figure (an original one): drag it from the corner onto the map; dropped near a camera point it opens that view
+(function () {
+  const svg = `<svg viewBox="0 0 40 64" width="28" height="45"><defs><radialGradient id="vpgH" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#ff9d94"/><stop offset=".55" stop-color="#e5352b"/><stop offset="1" stop-color="#7c1510"/></radialGradient>` +
+    `<linearGradient id="vpgB" x1="0" x2="1"><stop offset="0" stop-color="#ff7a6e"/><stop offset=".42" stop-color="#e5352b"/><stop offset="1" stop-color="#6e120e"/></linearGradient></defs>` +
+    `<ellipse cx="20" cy="61" rx="9" ry="2.4" fill="#000" opacity=".28"/><circle cx="20" cy="9.5" r="7" fill="url(#vpgH)" stroke="#4d0c09" stroke-width=".8"/>` +
+    `<path d="M11.5 19.5 Q20 15.5 28.5 19.5 L31 35.5 Q31.2 38.5 28.5 38.6 L27 38.6 L25.8 57.5 Q25.6 59.6 23.6 59.6 L21.6 59.6 L20.6 44 L19.4 44 L18.4 59.6 L16.4 59.6 Q14.4 59.6 14.2 57.5 L13 38.6 L11.5 38.6 Q8.8 38.5 9 35.5 Z" fill="url(#vpgB)" stroke="#4d0c09" stroke-width=".8" stroke-linejoin="round"/>` +
+    `<path d="M14.5 21.5 Q16.5 19.6 18.6 20.4 L17.4 35" stroke="#fff" stroke-opacity=".45" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="17.6" cy="7" r="2" fill="#fff" opacity=".45"/></svg>`;
+  const pg = document.createElement("div"); pg.id = "peg"; pg.title = "drag onto a blue point on the map";
+  pg.innerHTML = svg + `<span class="m">eye level</span>`;
+  document.body.appendChild(pg);
+  let drag = null;
+  const move = e => { if (!drag) return; if (e.cancelable) e.preventDefault(); const p = e.touches ? e.touches[0] : e; drag.style.left = (p.clientX - 14) + "px"; drag.style.top = (p.clientY - 52) + "px"; };
+  const up = e => {
+    if (!drag) return;
+    const p = e.changedTouches ? e.changedTouches[0] : e;
+    drag.remove(); drag = null; pg.classList.remove("lift");
+    document.removeEventListener("mousemove", move); document.removeEventListener("touchmove", move);
+    VCAMS.forEach(m => m.setStyle({radius: 4}));
+    const V = VIEWS[DSEL]; if (!V || !(V.cams || []).length) return;
+    const r = document.getElementById("map").getBoundingClientRect();
+    const ll = map.containerPointToLatLng([p.clientX - r.left, p.clientY - r.top]);
+    let best = -1, bd = 1e9; V.cams.forEach((c, i) => { const d = map.distance(ll, c.pos); if (d < bd) { bd = d; best = i; } });
+    if (best >= 0 && bd < 120) vOpenCam(DSEL, best, [p.clientX - r.left, p.clientY - r.top]);
+    else { pg.classList.add("no"); setTimeout(() => pg.classList.remove("no"), 900); }
+  };
+  const down = e => {
+    if (e.cancelable) e.preventDefault();
+    drag = document.createElement("div"); drag.className = "pegd"; drag.innerHTML = svg; document.body.appendChild(drag); pg.classList.add("lift"); move(e);
+    VCAMS.forEach(m => m.setStyle({radius: 7}));
+    document.addEventListener("mousemove", move); document.addEventListener("mouseup", up, {once: true});
+    document.addEventListener("touchmove", move, {passive: false}); document.addEventListener("touchend", up, {once: true});
+  };
+  pg.addEventListener("mousedown", down); pg.addEventListener("touchstart", down, {passive: false});
+})();
+
 // ---------- boundaries (6 Dec 2026, Ece): cadastre snap (p4g_parcels) + corrections by hand, kept in this browser ----------
 const BSRC = {cadastre: "cadastre parcels", parcel_open_ground: "parcel open ground (parcel − buildings)", detection: "AI outline", user: "drawn by hand"};
 const BCASE = {cadastre: "fits whole parcels", clipped: "part of a large parcel without buildings", part_of_parcel: "part of a parcel with buildings",
@@ -648,7 +868,7 @@ function sitePanel(id) {
     row("within 400 m", Object.entries(sv).filter(([k, v]) => v).map(([k, v]) => `${v} ${k.replace("_", " ")}`).join(" · ") || "—") + `</div>`, "", "wide static");
   c += card(6, "Evidence", "", `<div style="width:100%">` + row("AI vacant probability", fmt(de.model_probability)) + row("under Catastro buildings", pct(de.building_share_catastro)) + row("OSM active use", pct(de.osm_active_share)) +
     row("surface temperature", de.surface_temperature_c == null ? gap : `${de.surface_temperature_c} °C (${(de.surface_temperature_vs_surroundings_c ?? 0) > 0 ? "+" : ""}${de.surface_temperature_vs_surroundings_c ?? "—"} vs ring)`) + `</div>`, "", "wide static");
-  if (DES[id]) c += card(7, "Open the design test →", DES[id].zoning.name, planSvg(id, DES[id], null), `id="opendes"`, "");
+  if (DES[id]) c += card(7, "Open the design test →", DES[id].zoning.name, vThumb(id, planSvg(id, DES[id], null)), `id="opendes"`, "");
   c += nbCards(d);
   c += boundaryCard(d);
   $("panel").innerHTML = strip(`Site · ${d.site_id}`, "", c);
@@ -712,7 +932,7 @@ function openDesign(id) {
   DSEL = id; ON = new Set(); OPT = 1; current = ALL.find(x => x.site_id === id) || current;
   select(id, true); paint(); drawDesign(); openTab("designs", true); designPanel(id);
 }
-function leaveDesign() { DSEL = null; ON = new Set(); dGroup.clearLayers(); paint(); }
+function leaveDesign() { DSEL = null; ON = new Set(); dGroup.clearLayers(); vClear(); paint(); }
 function tipOf(p) { return [p.layer ? p.layer.replace(/_/g, " ") : "AI building", p.role || "", p.use ? p.use.replace(/_/g, " ") : "", p.type || "", p.floors ? p.floors + " floors" : "", p.width_m ? p.width_m + " m wide" : ""].filter(Boolean).join(" · "); }
 function drawDesign() {
   dGroup.clearLayers();
@@ -737,7 +957,7 @@ function drawDesign() {
 }
 function designsList() {
   const ids = Object.keys(DES).sort();
-  const c = ids.map((id, i) => card(i + 1, id, `${DES[id].zoning.code} · ${DES[id].programme.map(p => p.use.replace(/_/g, " ")).join(", ")}`, planSvg(id, DES[id], null), `data-ds="${id}"`)).join("");
+  const c = ids.map((id, i) => card(i + 1, id, `${DES[id].zoning.code} · ${DES[id].programme.map(p => p.use.replace(/_/g, " ")).join(", ")}`, vThumb(id, planSvg(id, DES[id], null)), `data-ds="${id}"`)).join("");
   $("panel").innerHTML = strip(`${ids.length} design tests`, "click one, then add its layers one by one", c);
   document.querySelectorAll("[data-ds]").forEach(el => el.onclick = () => openDesign(el.dataset.ds));
   const b = L.latLngBounds(ids.filter(id => pin[id]).map(id => pin[id].getLatLng())); if (b.isValid() && !DSEL) map.flyToBounds(b, {paddingTopLeft: [60, 60], paddingBottomRight: [500, 60], duration: .8});
@@ -766,12 +986,13 @@ function designPanel(id) {
     (DS.three ? `<span class="tag" data-3d="plan">3D · plan</span>` + (DS.three.ai ? `<span class="tag" data-3d="ai">3D · AI + rules</span>` : "") : "") +
     (DS.massing ? `<a class="tag" href="${DS.massing.figure}" target="_blank">3 options figure ↗</a>` : "") + (DS.figure ? `<a class="tag" href="${DS.figure}" target="_blank">AI comparison ↗</a>` : "") +
     `<span class="tag" id="dBack">← all designs</span></div>`, "", "wide static");
-  $("panel").innerHTML = `<div class="dtop"><span class="tag" id="dBackTop">← all design sites</span></div>` + strip(`Design test · ${id} · ${DS.zoning.name}`, `programme: ${DS.programme.map(p => p.use.replace(/_/g, " ")).join(", ")}`, c) + strip("Check and tools", "", x);
+  $("panel").innerHTML = VIEWS[id] ? `<div class="dtop"><span class="tag" id="dBackTop">← all design sites</span></div>` + vPanel(id) : `<div class="dtop"><span class="tag" id="dBackTop">← all design sites</span></div>` + strip(`Design test · ${id} · ${DS.zoning.name}`, `programme: ${DS.programme.map(p => p.use.replace(/_/g, " ")).join(", ")}`, c) + strip("Check and tools", "", x);
   document.querySelectorAll("[data-l]").forEach(el => el.onclick = () => { const k = el.dataset.l; if (!has(k)) return; ON.has(k) ? ON.delete(k) : ON.add(k); drawDesign(); designPanel(id); });
   document.querySelectorAll("[data-op]").forEach(el => el.onclick = () => { OPT = +el.dataset.op; ON.add("bld"); ON.delete("ai"); drawDesign(); designPanel(id); });
-  $("lAll").onclick = () => { STEPL.forEach(([k]) => { if (k !== "ai" && has(k)) ON.add(k); }); drawDesign(); designPanel(id); };
-  $("lNone").onclick = () => { ON.clear(); drawDesign(); designPanel(id); };
-  $("dBack").onclick = $("dBackTop").onclick = () => { leaveDesign(); select(null); designsList(); $("curtain").scrollTop = 0; };
+  if ($("lAll")) $("lAll").onclick = () => { STEPL.forEach(([k]) => { if (k !== "ai" && has(k)) ON.add(k); }); drawDesign(); designPanel(id); };
+  if ($("lNone")) $("lNone").onclick = () => { ON.clear(); drawDesign(); designPanel(id); };
+  vBind(id);
+  [$("dBack"), $("dBackTop")].forEach(b => b && (b.onclick = () => { leaveDesign(); select(null); designsList(); $("curtain").scrollTop = 0; }));
   document.querySelectorAll("[data-3d]").forEach(b => b.onclick = () => window.open3D && window.open3D(DS.three, b.dataset["3d"], id));
 }
 // ---------- the deck: four heading cards over the map ----------

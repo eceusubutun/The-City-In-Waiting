@@ -1,0 +1,122 @@
+{
+ "schematic": [
+  {
+   "s": "S1",
+   "img": "img/d130/schematic_S1.jpg",
+   "parti": "K-8",
+   "concept": "A trace of the former use, preserving the historical pitch and integrating memory and green stepping stone functions.",
+   "shade": 44,
+   "trees": 71,
+   "mf": 0
+  },
+  {
+   "s": "S2",
+   "img": "img/d130/schematic_S2.jpg",
+   "parti": "K-3",
+   "concept": "A central axis connects the site to the city's sports and leisure network, with shaded groves and open spaces that support community use and memory.",
+   "shade": 33,
+   "trees": 63,
+   "mf": 1
+  },
+  {
+   "s": "S3",
+   "img": "img/d130/schematic_S3.jpg",
+   "parti": "K-5",
+   "concept": "An inner garden loop with a dense grove and open spaces for community gathering and memory, responding to the site's history and ecological needs.",
+   "shade": 40,
+   "trees": 73,
+   "mf": 0
+  },
+  {
+   "s": "S4",
+   "img": "img/d130/schematic_S4.jpg",
+   "parti": "K-1",
+   "concept": "A trace of the former use, preserving the history of the site as a former football pitch, now transformed into a shaded green stepping stone for the community.",
+   "shade": 34,
+   "trees": 66,
+   "mf": 0
+  },
+  {
+   "s": "S5",
+   "img": "img/d130/schematic_S5.jpg",
+   "parti": "K-4",
+   "concept": "A building completes the edge, creating a passage to an inner garden, emphasizing the connection between the street and the quiet space of the former pitch.",
+   "shade": 32,
+   "trees": 54,
+   "mf": 0
+  },
+  {
+   "s": "S6",
+   "img": "img/d130/schematic_S6.jpg",
+   "parti": "K-8",
+   "concept": "A trace of the former use (a football pitch) is preserved as an open space, surrounded by shaded groves and a memory line that connects to the cemetery and heritage tomb. The site becomes a threshold between the past and present, with a shaded platform for meanwhile use.",
+   "shade": 38,
+   "trees": 68,
+   "mf": 0
+  },
+  {
+   "s": "S7",
+   "img": "img/d130/schematic_S7.jpg",
+   "parti": "K-1",
+   "concept": "A trace of the former use preserves the memory of the football pitch, while the new green stepping stone integrates shade and community spaces around it.",
+   "shade": 34,
+   "trees": 61,
+   "mf": 0
+  },
+  {
+   "s": "S8",
+   "img": "img/d130/schematic_S8.jpg",
+   "parti": "K-3",
+   "concept": "Create a green stepping stone along the street axis A1, with a shaded open space and a neighbourhood facility to serve the community while preserving the site's history.",
+   "shade": 40,
+   "trees": 68,
+   "mf": 0
+  },
+  {
+   "s": "S9",
+   "img": "img/d130/schematic_S9.jpg",
+   "parti": "K-4",
+   "concept": "A building completes the street edge, creating an inner garden that integrates shade, community use, and the former pitch's legacy.",
+   "shade": 33,
+   "trees": 37,
+   "mf": 0
+  },
+  {
+   "s": "S10",
+   "img": "img/d130/schematic_S10.jpg",
+   "parti": "K-5",
+   "concept": "A trace of the former use that echoes the site's history as a football pitch, now transformed into a memory space with green stepping stones and community gardens.",
+   "shade": 38,
+   "trees": 76,
+   "mf": 0
+  }
+ ],
+ "plan": [
+  {
+   "s": "S1",
+   "img": "img/d130/plan_S1.jpg"
+  },
+  {
+   "s": "S2",
+   "img": "img/d130/plan_S2.jpg"
+  },
+  {
+   "s": "S3",
+   "img": "img/d130/plan_S3.jpg"
+  }
+ ],
+ "eye": [
+  {
+   "s": "S1",
+   "img": "img/d130/eye_S1_1.jpg"
+  },
+  {
+   "s": "S1",
+   "img": "img/d130/eye_S1_2.jpg"
+  },
+  {
+   "s": "S1",
+   "img": "img/d130/eye_S1_3.jpg"
+  }
+ ]
+}
